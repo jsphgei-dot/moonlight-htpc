@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Pair with Moonlight HTPC</title>
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+<main>
+  <h1>Pair this phone</h1>
+  <div id="ok" hidden>
+    <p>Opening Moonlight HTPC to pair with <b id="pc"></b>.</p>
+    <a class="button" id="open" href="#">Open Moonlight HTPC</a>
+    <p>Don't have it yet? Install it, then scan the code on the PC again.</p>
+    <a class="button second" href="../">Install Moonlight HTPC</a>
+  </div>
+  <div id="bad" hidden>
+    <p>This pairing link is incomplete. Scan the code on the PC again, or install Moonlight HTPC first.</p>
+    <a class="button" href="../">Install Moonlight HTPC</a>
+  </div>
+</main>
+<script>
+// The PC's QR code points here with its pairing details after the "#", which browsers never send to the server.
+// They are handed to the app through an Android intent; with no app the browser goes to the install page instead.
+(function () {
+  var given = new URLSearchParams(location.hash.slice(1));
+  // Take the details out of the address bar and history once read
+  history.replaceState(null, "", location.pathname);
+  var a = (given.get("a") || "").split(",").filter(function (x) { return /^[0-9A-Za-z.:\[\]-]{1,100}$/.test(x); });
+  var p = given.get("p") || "", f = given.get("f") || "", n = (given.get("n") || "").slice(0, 64);
+  if (!a.length || !/^\d{4}$/.test(p) || !/^[0-9a-fA-F]{64}$/.test(f)) {
+    document.getElementById("bad").hidden = false;
+    return;
+  }
+  var query = new URLSearchParams({ a: a.join(","), p: p, f: f, n: n }).toString();
+  var install = new URL("../", location.href).href;
+  var intent = "intent://pair?" + query + "#Intent;scheme=moonlight-htpc;package=com.limelight.htpc;S.browser_fallback_url=" +
+    encodeURIComponent(install) + ";end";
+  document.getElementById("pc").textContent = n || "this PC";
+  document.getElementById("open").href = intent;
+  document.getElementById("ok").hidden = false;
+  // Most Android browsers follow this straight away, coming from the camera; the button is there if one doesn't
+  location.href = intent;
+})();
+</script>
+</body>
+</html>
