@@ -13,6 +13,8 @@ import com.limelight.grid.assets.DiskAssetLoader;
 import com.limelight.nvstream.http.ComputerDetails;
 import com.limelight.nvstream.http.NvApp;
 import com.limelight.nvstream.http.NvHTTP;
+import java.net.URI;
+import java.net.URISyntaxException;
 import com.limelight.nvstream.http.PairingManager;
 import com.limelight.nvstream.http.PairingManager.PairState;
 import com.limelight.nvstream.wol.WakeOnLanSender;
@@ -85,6 +87,9 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
 
                     // Force a keypair to be generated early to avoid discovery delays
                     new AndroidCryptoProvider(PcView.this).getClientCertificate();
+
+                    // htpc: opened from a pairing QR code
+                    htpcPairFromLink(getIntent());
                 }
             }.start();
         }
@@ -395,7 +400,73 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
         startComputerUpdates();
     }
 
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        if (managerBinder != null) {
+            htpcPairFromLink(intent);
+        }
+    }
+
+    // htpc: a pairing QR code from HTPC Suite. Adds the PC by the first of its addresses that answers, then pairs
+    // with the code's PIN, which the PC enters in Sunshine by itself
+    private void htpcPairFromLink(Intent intent) {
+        final com.limelight.htpc.PairLink link = com.limelight.htpc.PairLink.from(intent);
+        if (link == null) {
+            return;
+        }
+        // Handle each link once, not again when the screen turns
+        setIntent(new Intent(this, PcView.class));
+        runOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                Toast.makeText(PcView.this, getResources().getString(R.string.htpc_pair_finding), Toast.LENGTH_SHORT).show();
+            }
+        });
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                ComputerDetails found = null;
+                for (String address : link.addresses) {
+                    try {
+                        URI uri = new URI("moonlight://" + address);
+                        if (uri.getHost() == null) {
+                            continue;
+                        }
+                        ComputerDetails details = new ComputerDetails();
+                        details.manualAddress = new ComputerDetails.AddressTuple(uri.getHost(),
+                                uri.getPort() == -1 ? NvHTTP.DEFAULT_HTTP_PORT : uri.getPort());
+                        if (managerBinder != null && managerBinder.addComputerBlocking(details)) {
+                            found = managerBinder.getComputer(details.uuid);
+                            break;
+                        }
+                    } catch (URISyntaxException | InterruptedException e) {
+                        LimeLog.warning("htpc: pairing link address " + address + ": " + e);
+                    }
+                }
+                final ComputerDetails computer = found;
+                runOnUiThread(new Runnable() {
+                    @Override
+                    public void run() {
+                        if (computer == null) {
+                            Toast.makeText(PcView.this, getResources().getString(R.string.htpc_pair_unreachable), Toast.LENGTH_LONG).show();
+                        }
+                        else {
+                            doPair(computer, link.pin, link.certSha256);
+                        }
+                    }
+                });
+            }
+        }).start();
+    }
+
     private void doPair(final ComputerDetails computer) {
+        doPair(computer, null, null);
+    }
+
+    // htpc: pin and certSha256 come from a pairing QR code, otherwise a PIN is made up to type on the PC
+    private void doPair(final ComputerDetails computer, final String linkPin, final String certSha256) {
         if (computer.state == ComputerDetails.State.OFFLINE || computer.activeAddress == null) {
             Toast.makeText(PcView.this, getResources().getString(R.string.pair_pc_offline), Toast.LENGTH_SHORT).show();
             return;
@@ -425,14 +496,23 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
                         success = true;
                     }
                     else {
-                        final String pinStr = PairingManager.generatePinString();
+                        final String pinStr = linkPin != null ? linkPin : PairingManager.generatePinString();
 
                         // Spin the dialog off in a thread because it blocks
-                        Dialog.displayDialog(PcView.this, getResources().getString(R.string.pair_pairing_title),
-                                getResources().getString(R.string.pair_pairing_msg)+" "+pinStr+"\n\n"+
-                                getResources().getString(R.string.pair_pairing_help), false);
+                        if (linkPin != null) {
+                            Dialog.displayDialog(PcView.this, getResources().getString(R.string.pair_pairing_title),
+                                    getResources().getString(R.string.htpc_pair_from_code), false);
+                        }
+                        else {
+                            Dialog.displayDialog(PcView.this, getResources().getString(R.string.pair_pairing_title),
+                                    getResources().getString(R.string.pair_pairing_msg)+" "+pinStr+"\n\n"+
+                                    getResources().getString(R.string.pair_pairing_help), false);
+                        }
 
                         PairingManager pm = httpConn.getPairingManager();
+                        if (certSha256 != null) {
+                            pm.setExpectedCertSha256(certSha256);
+                        }
 
                         PairState pairState = pm.pair(httpConn.getServerInfo(true), pinStr);
                         if (pairState == PairState.PIN_WRONG) {

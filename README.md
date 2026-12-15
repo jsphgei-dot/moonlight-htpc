@@ -12,6 +12,9 @@ Moonlight release. For anything else, use upstream Moonlight.
 * **Portrait streams:** a stream starts in portrait when the PC says its screen is portrait (`ScreenOrientation` in the
   server info, from sunshine-htpc's `screen_orientation`). Otherwise it follows how the phone is held when the stream
   starts: upright streams portrait and sideways streams landscape. The resolution is turned to match.
+* **QR code pairing:** scanning the QR code HTPC Suite shows opens a `moonlight-htpc://pair` link, which adds the PC by
+  the first address that answers and pairs with the PIN in the code, which the PC enters in Sunshine by itself. Pairing
+  stops if the PC's certificate isn't the one the code names.
 * **Update check:** on start it looks for a newer release here and offers its APK. Android installs it only over an app
   signed with the same key.
 
