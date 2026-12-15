@@ -76,6 +76,8 @@ public class ComputerDetails {
     public int runningGameId;
     public String rawAppList;
     public boolean nvidiaServer;
+    // htpc: portrait or landscape when the PC says which shape its streamed screen is, otherwise null
+    public String screenOrientation;
 
     public ComputerDetails() {
         // Use defaults
@@ -145,6 +147,7 @@ public class ComputerDetails {
         this.pairState = details.pairState;
         this.runningGameId = details.runningGameId;
         this.nvidiaServer = details.nvidiaServer;
+        this.screenOrientation = details.screenOrientation;
         this.rawAppList = details.rawAppList;
     }
 

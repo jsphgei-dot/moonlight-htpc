@@ -1,5 +1,10 @@
 apply plugin: 'com.android.application'
 
+// htpc: a release tag sets the version name, and its build number goes after the upstream version code, so each
+// moonlight-htpc release installs over the one before
+def htpcTag = (findProperty("htpcTag") ?: "").toString()
+def htpcBuild = (htpcTag =~ /-htpc(\d+)$/) ? (htpcTag =~ /-htpc(\d+)$/)[0][1].toInteger() : 0
+
 android {
     ndkVersion "29.0.14206865"
 
@@ -16,6 +21,22 @@ android {
 
         // Generate native debug symbols to allow Google Play to symbolicate our native crashes
         ndk.debugSymbolLevel = 'FULL'
+
+        // htpc: the release tag (like 12.2-htpc1), given by CI with -PhtpcTag, for the update check
+        buildConfigField "String", "HTPC_TAG", "\"${htpcTag}\""
+    }
+
+    // htpc: CI signs releases with the moonlight-htpc key, read from the environment
+    signingConfigs {
+        htpc {
+            def keystore = System.getenv("HTPC_KEYSTORE")
+            if (keystore) {
+                storeFile file(keystore)
+                storePassword System.getenv("HTPC_KEYSTORE_PASSWORD")
+                keyAlias "moonlight-htpc"
+                keyPassword System.getenv("HTPC_KEYSTORE_PASSWORD")
+            }
+        }
     }
 
     flavorDimensions.add("root")
@@ -118,9 +139,13 @@ android {
             // is to please change the applicationId before you publish.
             //
             // TL;DR: Leave the following line alone!
-            applicationIdSuffix ".unofficial"
-            resValue "string", "app_label", "Moonlight"
-            resValue "string", "app_label_root", "Moonlight (Root)"
+            // htpc: moonlight-htpc has its own application ID, as asked above, and installs beside Moonlight
+            applicationIdSuffix ".htpc"
+            resValue "string", "app_label", "Moonlight HTPC"
+            resValue "string", "app_label_root", "Moonlight HTPC (Root)"
+            if (System.getenv("HTPC_KEYSTORE")) {
+                signingConfig signingConfigs.htpc
+            }
 
             minifyEnabled true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
@@ -150,4 +175,10 @@ dependencies {
     implementation 'com.github.cgutman:ShieldControllerExtensions:1.0.1'
 
     coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.1.5'
+}
+
+// htpc: see htpcTag above
+if (htpcTag) {
+    android.defaultConfig.versionName = htpcTag
+    android.defaultConfig.versionCode = android.defaultConfig.versionCode * 100 + htpcBuild
 }

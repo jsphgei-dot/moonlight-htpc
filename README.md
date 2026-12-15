@@ -1,3 +1,31 @@
+# moonlight-htpc
+
+A fork of [Moonlight for Android](https://github.com/moonlight-stream/moonlight-android) for streaming an emulator's
+screens to a phone from the [HTPC suite](https://github.com/jsphgei-dot/htpc), with its
+[Sunshine fork](https://github.com/jsphgei-dot/sunshine-htpc). The changes are on the `htpc` branch, merged with each
+Moonlight release. For anything else, use upstream Moonlight.
+
+## Changes from Moonlight
+
+* **Its own app:** Moonlight HTPC (`com.limelight.htpc`) installs beside the official Moonlight, as upstream asks of
+  forks, so it pairs with each PC on its own.
+* **Portrait streams:** a stream starts in portrait when the PC says its screen is portrait (`ScreenOrientation` in the
+  server info, from sunshine-htpc's `screen_orientation`). Otherwise it follows how the phone is held when the stream
+  starts: upright streams portrait and sideways streams landscape. The resolution is turned to match.
+* **Update check:** on start it looks for a newer release here and offers its APK. Android installs it only over an app
+  signed with the same key.
+
+## Releases
+
+The `htpc release` workflow runs daily. When Moonlight has a new release, it merges it into `htpc` and publishes
+`<version>-htpc1`; a merge that conflicts opens an issue instead. Run it by hand with `release=true` to publish the
+`htpc` branch as the next build of the same version. Releases are signed with the moonlight-htpc key, whose certificate
+SHA256 is `E9:63:FD:70:5A:81:C8:25:4A:C7:05:DA:AE:E2:4F:ED:E3:E3:58:E3:8C:CE:B2:2D:09:3C:C0:47:60:9F:F2:70`.
+
+<sub>this code was made using ai assistance</sub>
+
+---
+
 # Moonlight Android
 
 [![AppVeyor Build Status](https://ci.appveyor.com/api/projects/status/232a8tadrrn8jv0k/branch/master?svg=true)](https://ci.appveyor.com/project/cgutman/moonlight-android/branch/master)

@@ -243,6 +243,9 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
         pcGridAdapter = new PcGridAdapter(this, PreferenceConfiguration.readPreferences(this));
 
         initializeViews();
+
+        // htpc: offer a newer release
+        com.limelight.htpc.UpdateCheck.start(this);
     }
 
     private void startComputerUpdates() {

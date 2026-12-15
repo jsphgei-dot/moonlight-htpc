@@ -180,6 +180,10 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     public static final String EXTRA_PC_NAME = "PcName";
     public static final String EXTRA_APP_HDR = "HDR";
     public static final String EXTRA_SERVER_CERT = "ServerCert";
+    public static final String EXTRA_SCREEN_ORIENTATION = "ScreenOrientation";
+
+    // htpc: true while this stream is in portrait
+    private boolean htpcPortrait;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -218,6 +222,18 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         // Read the stream preferences
         prefConfig = PreferenceConfiguration.readPreferences(this);
         tombstonePrefs = Game.this.getSharedPreferences("DecoderTombstone", 0);
+
+        // htpc: stream in portrait when the PC says its screen is portrait, otherwise follow how the phone is held
+        // as the stream starts. The resolution is turned to match, so the PC fills a portrait picture
+        String screenOrientation = getIntent().getStringExtra(EXTRA_SCREEN_ORIENTATION);
+        htpcPortrait = "portrait".equals(screenOrientation) ||
+                (!"landscape".equals(screenOrientation) &&
+                        getResources().getConfiguration().orientation == Configuration.ORIENTATION_PORTRAIT);
+        if (htpcPortrait && prefConfig.width > prefConfig.height) {
+            int width = prefConfig.width;
+            prefConfig.width = prefConfig.height;
+            prefConfig.height = width;
+        }
 
         // Enter landscape unless we're on a square screen
         setPreferredOrientationForCurrentDisplay();
@@ -536,6 +552,11 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     }
 
     private void setPreferredOrientationForCurrentDisplay() {
+        if (htpcPortrait) {
+            setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_USER_PORTRAIT);
+            return;
+        }
+
         Display display = getWindowManager().getDefaultDisplay();
 
         // For semi-square displays, we use more complex logic to determine which orientation to use (if any)
