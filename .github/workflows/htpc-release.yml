@@ -1,0 +1,104 @@
+# Follows Moonlight releases and publishes moonlight-htpc. Each day it merges a new upstream release into htpc and
+# releases it as <version>-htpc1. Run it by hand with release=true to publish the htpc branch as the next build of the
+# same version (after changing our patches). A merge that conflicts opens an issue instead of releasing.
+name: htpc release
+
+on:
+  schedule:
+    - cron: "41 10 * * *"
+  workflow_dispatch:
+    inputs:
+      release:
+        description: Release the htpc branch now, even without a new upstream version
+        type: boolean
+        default: false
+
+concurrency:
+  group: htpc-release
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  issues: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: htpc
+          fetch-depth: 0
+          submodules: recursive
+
+      - name: Find what to release
+        id: plan
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git fetch -q --tags https://github.com/moonlight-stream/moonlight-android.git
+          upstream=$(gh release view --repo moonlight-stream/moonlight-android --json tagName --jq .tagName)
+          if ! git merge-base --is-ancestor "$upstream" HEAD; then
+            if ! git merge --no-edit -m "htpc: merge moonlight $upstream" "$upstream"; then
+              git merge --abort
+              title="moonlight-htpc doesn't merge with Moonlight $upstream"
+              if [ -z "$(gh issue list --state open --search "\"$title\" in:title" --json number --jq '.[].number')" ]; then
+                gh issue create --title "$title" --body "The htpc branch conflicts with upstream $upstream. Merge it by hand, then run this workflow with release=true."
+              fi
+              exit 1
+            fi
+            git submodule update --init --recursive
+            git push -q origin HEAD:htpc
+            build=1
+          elif [ "${{ inputs.release }}" = true ]; then
+            last=$(gh release list --limit 100 --json tagName --jq '.[].tagName' | grep -oP "^${upstream#v}-htpc\K[0-9]+$" | sort -n | tail -1 || true)
+            build=$(( ${last:-0} + 1 ))
+          else
+            echo "nothing new: htpc already has $upstream"
+            echo "tag=" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          tag="${upstream#v}-htpc$build"
+          if gh release view "$tag" >/dev/null 2>&1; then echo "tag=" >> "$GITHUB_OUTPUT"; exit 0; fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "will release $tag"
+
+      - uses: actions/setup-java@v5
+        if: steps.plan.outputs.tag != ''
+        with:
+          distribution: temurin
+          java-version: 25
+
+      - uses: gradle/actions/setup-gradle@v5
+        if: steps.plan.outputs.tag != ''
+
+      - name: Build the signed APK
+        if: steps.plan.outputs.tag != ''
+        env:
+          HTPC_KEYSTORE_B64: ${{ secrets.HTPC_KEYSTORE_B64 }}
+          HTPC_KEYSTORE_PASSWORD: ${{ secrets.HTPC_KEYSTORE_PASSWORD }}
+        run: |
+          set -eu
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          export HTPC_KEYSTORE="$RUNNER_TEMP/moonlight-htpc.p12"
+          printf '%s' "$HTPC_KEYSTORE_B64" | base64 -d > "$HTPC_KEYSTORE"
+          ./gradlew --no-daemon assembleNonRootRelease -PhtpcTag="${{ steps.plan.outputs.tag }}"
+          rm -f "$HTPC_KEYSTORE"
+          apk=$(ls app/build/outputs/apk/nonRoot/release/*.apk | head -1)
+          cp "$apk" moonlight-htpc.apk
+          sha256sum moonlight-htpc.apk | tee moonlight-htpc.apk.sha256
+          # Refuse to publish an APK that isn't signed with the release key
+          apksigner=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
+          "$apksigner" verify --print-certs moonlight-htpc.apk | tee signer.txt
+          grep -q 'CN=moonlight-htpc' signer.txt
+
+      - name: Publish the release
+        if: steps.plan.outputs.tag != ''
+        run: |
+          tag="${{ steps.plan.outputs.tag }}"
+          gh release create "$tag" moonlight-htpc.apk moonlight-htpc.apk.sha256 --target "$(git rev-parse HEAD)" \
+            --title "Moonlight HTPC $tag" \
+            --notes "Moonlight ${tag%-htpc*} with the htpc changes (see the README). Install moonlight-htpc.apk on the phone; it sits beside the official Moonlight. Signing certificate SHA256: E9:63:FD:70:5A:81:C8:25:4A:C7:05:DA:AE:E2:4F:ED:E3:E3:58:E3:8C:CE:B2:2D:09:3C:C0:47:60:9F:F2:70"
