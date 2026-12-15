@@ -24,6 +24,8 @@ public class PairingManager {
     private byte[] pemCertBytes;
 
     private X509Certificate serverCert;
+    // htpc: the SHA-256 the server's certificate must have, from a pairing QR code
+    private String expectedCertSha256;
     
     public enum PairState {
         NOT_PAIRED,
@@ -182,6 +184,11 @@ public class PairingManager {
         return serverCert;
     }
     
+    // htpc: pair only with a server whose certificate has this SHA-256 (hex)
+    public void setExpectedCertSha256(String sha256) {
+        expectedCertSha256 = sha256;
+    }
+
     public PairState pair(String serverInfo, String pin) throws IOException, XmlPullParserException {
         PairingHashAlgorithm hashAlgo;
 
@@ -218,6 +225,20 @@ public class PairingManager {
             // to give an empty cert in the response.
             http.unpair();
             return PairState.ALREADY_IN_PROGRESS;
+        }
+
+        // htpc: a pairing QR code names the certificate, so stop before trusting any other
+        if (expectedCertSha256 != null) {
+            String actual;
+            try {
+                actual = bytesToHex(java.security.MessageDigest.getInstance("SHA-256").digest(serverCert.getEncoded()));
+            } catch (java.security.NoSuchAlgorithmException | java.security.cert.CertificateEncodingException e) {
+                throw new IOException(e);
+            }
+            if (!actual.equalsIgnoreCase(expectedCertSha256)) {
+                http.unpair();
+                throw new IOException("This PC isn't the one that showed the QR code, so it wasn't paired");
+            }
         }
 
         // Require this cert for TLS to this host
