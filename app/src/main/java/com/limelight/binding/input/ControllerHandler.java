@@ -323,7 +323,7 @@ public class ControllerHandler implements InputManager.InputDeviceListener, UsbD
             return;
         }
 
-        InputDeviceContext context = new InputDeviceContext();
+        final InputDeviceContext context = new InputDeviceContext();
         context.name = "Phone motion";
         context.id = PHONE_MOTION_DEVICE_ID;
         context.external = false;
@@ -351,8 +351,24 @@ public class ControllerHandler implements InputManager.InputDeviceListener, UsbD
             capabilities |= MoonBridge.LI_CCAP_GYRO;
         }
         LimeLog.info("Sending the phone's motion as controller " + context.controllerNumber);
-        conn.sendControllerArrivalEvent((byte) context.controllerNumber, getActiveControllerMask(),
-                MoonBridge.LI_CTYPE_PS, 0, capabilities);
+        final short motionCapabilities = capabilities;
+        // A real gamepad keeps sending input, which sets it up again on the PC; this one only has its arrival. Sunshine
+        // refuses the arrival while an older session from this phone still holds the controller number ("ControllerNumber
+        // already allocated"), so it is sent again every 2 seconds until the PC asks for the sensors, for up to 30 seconds
+        backgroundThreadHandler.post(new Runnable() {
+            private int tries = 0;
+
+            @Override
+            public void run() {
+                if (stopped || inputDeviceContexts.get(PHONE_MOTION_DEVICE_ID) != context ||
+                        context.accelReportRateHz != 0 || context.gyroReportRateHz != 0 || tries++ >= 15) {
+                    return;
+                }
+                conn.sendControllerArrivalEvent((byte) context.controllerNumber, getActiveControllerMask(),
+                        MoonBridge.LI_CTYPE_PS, 0, motionCapabilities);
+                backgroundThreadHandler.postDelayed(this, 2000);
+            }
+        });
     }
 
     public void disableSensors() {
@@ -2130,7 +2146,9 @@ public class ControllerHandler implements InputManager.InputDeviceListener, UsbD
                     }
                 }
                 // On Shield devices, we can use their special API to rumble Shield controllers
-                else if (sceManager.rumble(deviceContext.inputDevice, deviceContext.lowFreqMotor, deviceContext.highFreqMotor)) {
+                // htpc: the phone motion controller has no InputDevice to hand the Shield API
+                else if (deviceContext.inputDevice != null &&
+                        sceManager.rumble(deviceContext.inputDevice, deviceContext.lowFreqMotor, deviceContext.highFreqMotor)) {
                     vibrated = true;
                 }
                 // If all else fails, we have to try the old Vibrator API
