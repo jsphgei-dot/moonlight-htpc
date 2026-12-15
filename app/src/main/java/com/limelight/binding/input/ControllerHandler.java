@@ -301,6 +301,60 @@ public class ControllerHandler implements InputManager.InputDeviceListener, UsbD
         backgroundHandlerThread.quit();
     }
 
+    // htpc: the phone's own motion sensors as a gamepad of their own. With no gamepad connected to the phone, Moonlight
+    // sends no motion at all, so this reports a PlayStation controller with only motion. The PC asks for its sensors
+    // like any pad's, through handleSetMotionEventState(), which finds this context in inputDeviceContexts. It has no
+    // InputDevice, so it never gets the battery or LED callbacks that need one.
+    private static final int PHONE_MOTION_DEVICE_ID = Integer.MIN_VALUE;
+
+    public void startPhoneMotion() {
+        if (stopped || !prefConfig.phoneMotion || inputDeviceContexts.get(PHONE_MOTION_DEVICE_ID) != null) {
+            return;
+        }
+        // A gamepad on the phone already sends motion, or its own buttons, as player 1
+        if (getAttachedControllerMask(activityContext) != 0) {
+            LimeLog.info("Not sending the phone's motion: a gamepad is connected");
+            return;
+        }
+
+        boolean hasAccel = deviceSensorManager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER) != null;
+        boolean hasGyro = deviceSensorManager.getDefaultSensor(Sensor.TYPE_GYROSCOPE) != null;
+        if (!hasAccel && !hasGyro) {
+            return;
+        }
+
+        InputDeviceContext context = new InputDeviceContext();
+        context.name = "Phone motion";
+        context.id = PHONE_MOTION_DEVICE_ID;
+        context.external = false;
+        context.sensorManager = deviceSensorManager;
+        context.controllerNumber = -1;
+        for (short i = 0; i < MAX_GAMEPADS; i++) {
+            if ((currentControllers & (1 << i)) == 0) {
+                currentControllers |= (1 << i);
+                context.controllerNumber = i;
+                break;
+            }
+        }
+        if (context.controllerNumber < 0) {
+            return;
+        }
+        context.reservedControllerNumber = true;
+        context.assignedControllerNumber = true;
+        inputDeviceContexts.put(PHONE_MOTION_DEVICE_ID, context);
+
+        short capabilities = 0;
+        if (hasAccel) {
+            capabilities |= MoonBridge.LI_CCAP_ACCEL;
+        }
+        if (hasGyro) {
+            capabilities |= MoonBridge.LI_CCAP_GYRO;
+        }
+        LimeLog.info("Sending the phone's motion as controller " + context.controllerNumber);
+        conn.sendControllerArrivalEvent((byte) context.controllerNumber, getActiveControllerMask(),
+                MoonBridge.LI_CTYPE_PS, 0, capabilities);
+    }
+
     public void disableSensors() {
         for (int i = 0; i < inputDeviceContexts.size(); i++) {
             InputDeviceContext deviceContext = inputDeviceContexts.valueAt(i);

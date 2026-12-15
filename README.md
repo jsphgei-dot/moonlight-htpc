@@ -14,6 +14,7 @@ Moonlight release. For anything else, use upstream Moonlight.
   starts: upright streams portrait and sideways streams landscape. The resolution is turned to match.
 * **QR code pairing:** scanning the QR code HTPC Suite shows opens a `moonlight-htpc://pair` link, which adds the PC by
 * **Taps land where touched:** "Use touchscreen as a trackpad" is off by default, since the DS and 3DS bottom screen is played by touch.
+* **The phone as a motion controller:** with no gamepad connected to the phone, "Send the phone's motion" (on by default) reports a PlayStation controller with only motion sensors, so the PC gets the phone's tilt. The HTPC suite passes it to Azahar and Cemu for 3DS and Wii U games.
   the first address that answers and pairs with the PIN in the code, which the PC enters in Sunshine by itself. Pairing
   stops if the PC's certificate isn't the one the code names.
 * **Update check:** on start it looks for a newer release here and offers its APK. Android installs it only over an app

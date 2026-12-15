@@ -39,7 +39,10 @@
     <string name="pair_pc_ingame">Computer is currently in a game. You must close the game before pairing.</string>
     <string name="pair_pairing_title">Pairing</string>
     <string name="pair_pairing_msg">Please enter the following PIN on the target PC:</string>
-    <!-- htpc: pairing from HTPC Suite's QR code -->
+    <!-- htpc: the phone as a motion controller -->
+    <string name="title_checkbox_htpc_phone_motion">Send the phone\'s motion</string>
+    <string name="summary_checkbox_htpc_phone_motion">When no gamepad is connected to the phone, sends its motion sensors to the PC as a PlayStation controller, so tilting the phone tilts 3DS and Wii U games.</string>
+    <!-- htpc: pairing from HTPC Suite\'s QR code -->
     <string name="htpc_pair_finding">Finding the PC from the QR code…</string>
     <string name="htpc_pair_unreachable">Couldn\'t reach the PC from the QR code. Check the phone is on the same WiFi or on Tailscale, then scan it again.</string>
     <string name="htpc_pair_from_code">Pairing with the PC from its QR code. The PC enters the PIN by itself.</string>
