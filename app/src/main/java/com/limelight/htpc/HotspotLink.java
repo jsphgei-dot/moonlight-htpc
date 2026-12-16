@@ -1,0 +1,350 @@
+package com.limelight.htpc;
+
+import android.annotation.TargetApi;
+import android.app.Activity;
+import android.content.Context;
+import android.content.SharedPreferences;
+import android.net.ConnectivityManager;
+import android.net.Network;
+import android.net.NetworkCapabilities;
+import android.net.NetworkRequest;
+import android.net.wifi.WifiNetworkSpecifier;
+import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
+import android.widget.Toast;
+
+import com.limelight.LimeLog;
+import com.limelight.R;
+import com.limelight.computers.ComputerManagerService;
+import com.limelight.nvstream.http.ComputerDetails;
+import com.limelight.nvstream.http.NvHTTP;
+
+import java.net.URI;
+import java.net.URISyntaxException;
+import java.util.HashSet;
+import java.util.Set;
+
+// The PC's own WiFi network. During a game HTPC Suite can run a hotspot just for the phone, which avoids the lag spikes a
+// busy home router adds. The pairing QR code hands over its name, passphrase and the PC's address on it; when the PC is
+// tapped, the app asks Android to join that network for this app only and streams over it. When the hotspot isn't up,
+// the request times out and everything carries on over the home network as before.
+//
+// Joining is per app: the process is bound to the hotspot, so while it is joined the PC's home addresses can't be
+// reached from the app, and other apps keep using the phone's normal connection. Releasing lets the phone go back to
+// its home WiFi.
+public class HotspotLink {
+    public interface Callback {
+        // address is the PC's address on its hotspot, or null when it couldn't be joined
+        void onResult(ComputerDetails.AddressTuple address);
+    }
+
+    private static final String PREFS = "htpc_hotspot";
+    private static final String APPROVED = "approved_ssids";
+
+    // Android asks the user to approve the network the first time, so give them time to answer then. After that it
+    // joins by itself and a hotspot that isn't up should not hold the tap up for long.
+    private static final int TIMEOUT_MS = 8000;
+    private static final int FIRST_TIME_TIMEOUT_MS = 30000;
+
+    private static final Object lock = new Object();
+    private static ConnectivityManager connectivity;
+    // The request in flight or joined, null when none
+    private static ConnectivityManager.NetworkCallback request;
+    private static String requestSsid;
+    // Set once joined and bound
+    private static Network network;
+    private static ComputerDetails.AddressTuple address;
+    // The PC the hotspot belongs to; null while a first pairing is still finding out which PC it is
+    private static String owner;
+
+    private HotspotLink() {}
+
+    private static SharedPreferences prefs(Context context) {
+        return context.getApplicationContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+    }
+
+    // Remember a PC's hotspot from its pairing link. Kept in this app's private preferences, which backups leave out.
+    public static void store(Context context, String uuid, String ssid, String passphrase, String host) {
+        prefs(context).edit()
+                .putString(uuid + ".ssid", ssid)
+                .putString(uuid + ".pass", passphrase)
+                .putString(uuid + ".host", host)
+                .apply();
+    }
+
+    public static void forget(Context context, String uuid) {
+        prefs(context).edit()
+                .remove(uuid + ".ssid")
+                .remove(uuid + ".pass")
+                .remove(uuid + ".host")
+                .apply();
+    }
+
+    // Whether this PC has a hotspot this phone can join; joining by name needs Android 10
+    public static boolean has(Context context, String uuid) {
+        return uuid != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
+                prefs(context).getString(uuid + ".ssid", null) != null;
+    }
+
+    // Join the stored hotspot of a PC
+    public static void connect(Context context, String uuid, Callback callback) {
+        SharedPreferences p = prefs(context);
+        connect(context, uuid, p.getString(uuid + ".ssid", null), p.getString(uuid + ".pass", null),
+                p.getString(uuid + ".host", null), callback);
+    }
+
+    // Join a hotspot by its details; uuid may be null while pairing with a PC the app doesn't know yet.
+    // The callback runs on the main thread, once, unless release() is called first.
+    public static void connect(Context context, final String uuid, final String ssid, String passphrase, String host,
+                               final Callback callback) {
+        final ComputerDetails.AddressTuple target = parseAddress(host);
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q || ssid == null || passphrase == null || target == null) {
+            callback.onResult(null);
+            return;
+        }
+
+        final Handler main = new Handler(Looper.getMainLooper());
+        synchronized (lock) {
+            // Already joined, as when a stream starts right after pairing over it
+            if (network != null && ssid.equals(requestSsid) && target.equals(address)) {
+                if (uuid != null) {
+                    owner = uuid;
+                }
+                main.post(() -> callback.onResult(target));
+                return;
+            }
+        }
+
+        // Only one hotspot at a time
+        release();
+        requestNetwork(context, uuid, ssid, passphrase, target, main, callback);
+    }
+
+    @TargetApi(Build.VERSION_CODES.Q)
+    private static void requestNetwork(Context context, final String uuid, final String ssid, String passphrase,
+                                       final ComputerDetails.AddressTuple target, Handler main, final Callback callback) {
+        final Context app = context.getApplicationContext();
+        final ConnectivityManager cm = (ConnectivityManager) app.getSystemService(Context.CONNECTIVITY_SERVICE);
+        final boolean approvedBefore = prefs(app).getStringSet(APPROVED, new HashSet<>()).contains(ssid);
+
+        ConnectivityManager.NetworkCallback networkCallback = new ConnectivityManager.NetworkCallback() {
+            private boolean answered;
+
+            private boolean current() {
+                synchronized (lock) {
+                    return request == this;
+                }
+            }
+
+            private void answer(ComputerDetails.AddressTuple result) {
+                if (!answered) {
+                    answered = true;
+                    callback.onResult(result);
+                }
+            }
+
+            @Override
+            public void onAvailable(Network joined) {
+                if (!current() || answered) {
+                    return;
+                }
+                // Send this app's connections over the hotspot, including the stream's own sockets
+                if (!cm.bindProcessToNetwork(joined)) {
+                    LimeLog.warning("htpc: couldn't use the hotspot network");
+                    release();
+                    answer(null);
+                    return;
+                }
+                synchronized (lock) {
+                    network = joined;
+                    address = target;
+                    owner = uuid;
+                }
+                rememberApproved(app, ssid);
+                LimeLog.info("htpc: joined the PC's hotspot " + ssid);
+                answer(target);
+            }
+
+            @Override
+            public void onUnavailable() {
+                // Not found in time, or the user said no
+                if (!current()) {
+                    return;
+                }
+                synchronized (lock) {
+                    request = null;
+                    requestSsid = null;
+                }
+                LimeLog.info("htpc: the PC's hotspot " + ssid + " isn't available");
+                answer(null);
+            }
+
+            @Override
+            public void onLost(Network lost) {
+                boolean ours;
+                synchronized (lock) {
+                    ours = request == this && lost.equals(network);
+                }
+                if (ours) {
+                    // The hotspot went away, mid stream or not; let the phone go back to its home WiFi
+                    LimeLog.warning("htpc: lost the PC's hotspot");
+                    release();
+                }
+            }
+        };
+
+        NetworkRequest networkRequest = new NetworkRequest.Builder()
+                .addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
+                // The hotspot is only a link to the PC, so don't ask for internet through it
+                .removeCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                .setNetworkSpecifier(new WifiNetworkSpecifier.Builder()
+                        .setSsid(ssid)
+                        .setWpa2Passphrase(passphrase)
+                        .build())
+                .build();
+
+        synchronized (lock) {
+            connectivity = cm;
+            request = networkCallback;
+            requestSsid = ssid;
+        }
+        try {
+            cm.requestNetwork(networkRequest, networkCallback, main, approvedBefore ? TIMEOUT_MS : FIRST_TIME_TIMEOUT_MS);
+        } catch (RuntimeException e) {
+            LimeLog.warning("htpc: hotspot request failed: " + e);
+            release();
+            main.post(() -> callback.onResult(null));
+        }
+    }
+
+    private static void rememberApproved(Context app, String ssid) {
+        Set<String> approved = new HashSet<>(prefs(app).getStringSet(APPROVED, new HashSet<>()));
+        if (approved.add(ssid)) {
+            prefs(app).edit().putStringSet(APPROVED, approved).apply();
+        }
+    }
+
+    // After a first pairing over the hotspot, once the PC's uuid is known
+    public static void setOwner(String uuid) {
+        synchronized (lock) {
+            if (network != null) {
+                owner = uuid;
+            }
+        }
+    }
+
+    public static boolean isActiveFor(String uuid) {
+        synchronized (lock) {
+            return network != null && uuid != null && uuid.equals(owner);
+        }
+    }
+
+    // The address polling should try first for a PC: its hotspot address while joined to its hotspot. A PC still
+    // unknown (uuid null) only gets it while a first pairing over the hotspot hasn't learned its uuid yet.
+    public static ComputerDetails.AddressTuple pollAddressFor(String uuid) {
+        synchronized (lock) {
+            if (network == null || address == null) {
+                return null;
+            }
+            if (uuid == null ? owner == null : uuid.equals(owner)) {
+                return new ComputerDetails.AddressTuple(address.address, address.port);
+            }
+            return null;
+        }
+    }
+
+    // Leave the hotspot so the phone goes back to its home WiFi. Safe to call any number of times.
+    public static void release() {
+        ConnectivityManager cm;
+        ConnectivityManager.NetworkCallback callback;
+        boolean wasBound;
+        synchronized (lock) {
+            cm = connectivity;
+            callback = request;
+            wasBound = network != null;
+            request = null;
+            requestSsid = null;
+            network = null;
+            address = null;
+            owner = null;
+        }
+        if (cm == null) {
+            return;
+        }
+        if (wasBound && Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            cm.bindProcessToNetwork(null);
+        }
+        if (callback != null) {
+            try {
+                cm.unregisterNetworkCallback(callback);
+            } catch (IllegalArgumentException ignored) {
+                // Android already dropped it, as after a timeout
+            }
+            LimeLog.info("htpc: left the PC's hotspot");
+        }
+    }
+
+    // Before opening a PC or starting a stream: join its hotspot when it has one, ask the PC there so the app uses the
+    // hotspot address for it, then run onReady on the main thread. When the hotspot can't be joined or the PC doesn't
+    // answer on it, onReady runs anyway and things go over the home network as before.
+    public static void prepare(final Activity activity, final ComputerManagerService.ComputerManagerBinder binder,
+                               final ComputerDetails computer, final Runnable onReady) {
+        final String uuid = computer.uuid;
+        if (binder == null || !has(activity, uuid) || isActiveFor(uuid)) {
+            onReady.run();
+            return;
+        }
+
+        Toast.makeText(activity, activity.getResources().getString(R.string.htpc_hotspot_connecting, computer.name),
+                Toast.LENGTH_SHORT).show();
+        connect(activity, uuid, result -> {
+            if (result == null) {
+                if (!activity.isFinishing()) {
+                    onReady.run();
+                }
+                return;
+            }
+            new Thread(() -> {
+                if (!pollThroughHotspot(binder, uuid)) {
+                    LimeLog.warning("htpc: the PC didn't answer on its hotspot");
+                    release();
+                }
+                activity.runOnUiThread(() -> {
+                    if (!activity.isFinishing()) {
+                        onReady.run();
+                    }
+                });
+            }).start();
+        });
+    }
+
+    // Poll the PC right away so its state and active address come from the hotspot before the app list or the stream
+    // reads them. With only the uuid set, the hotspot address is the one place the poll looks.
+    public static boolean pollThroughHotspot(ComputerManagerService.ComputerManagerBinder binder, String uuid) {
+        ComputerDetails probe = new ComputerDetails();
+        probe.uuid = uuid;
+        try {
+            return binder.addComputerBlocking(probe);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return false;
+        }
+    }
+
+    // The PC's address on the hotspot, with Sunshine's usual port unless the link names one
+    public static ComputerDetails.AddressTuple parseAddress(String host) {
+        if (host == null) {
+            return null;
+        }
+        try {
+            URI uri = new URI("moonlight://" + host);
+            if (uri.getHost() == null) {
+                return null;
+            }
+            return new ComputerDetails.AddressTuple(uri.getHost(), uri.getPort() == -1 ? NvHTTP.DEFAULT_HTTP_PORT : uri.getPort());
+        } catch (URISyntaxException e) {
+            return null;
+        }
+    }
+}

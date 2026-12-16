@@ -67,6 +67,8 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
     private ShortcutHelper shortcutHelper;
     private ComputerManagerService.ComputerManagerBinder managerBinder;
     private boolean freezeUpdates, runningPolling, inForeground, completeOnCreateCalled;
+    // htpc: set when the app list opens, so coming back to the PC list leaves the PC's hotspot
+    private boolean htpcLeftForApps;
     private final ServiceConnection serviceConnection = new ServiceConnection() {
         public void onServiceConnected(ComponentName className, IBinder binder) {
             final ComputerManagerService.ComputerManagerBinder localBinder =
@@ -302,6 +304,11 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
     public void onDestroy() {
         super.onDestroy();
 
+        // htpc: the app is closing, so let the phone go back to its home WiFi
+        if (isFinishing()) {
+            com.limelight.htpc.HotspotLink.release();
+        }
+
         if (managerBinder != null) {
             unbindService(serviceConnection);
         }
@@ -315,6 +322,14 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
         UiHelper.showDecoderCrashDialog(this);
 
         inForeground = true;
+
+        // htpc: back at the PC list from the app list or a stream, so leave the PC's hotspot. Not on other resumes,
+        // such as after Android's dialog approving the hotspot, which would drop it while it is being joined.
+        if (htpcLeftForApps) {
+            htpcLeftForApps = false;
+            com.limelight.htpc.HotspotLink.release();
+        }
+
         startComputerUpdates();
     }
 
@@ -410,7 +425,8 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
     }
 
     // htpc: a pairing QR code from HTPC Suite. Adds the PC by the first of its addresses that answers, then pairs
-    // with the code's PIN, which the PC enters in Sunshine by itself
+    // with the code's PIN, which the PC enters in Sunshine by itself. When the code carries the PC's own hotspot, that
+    // is tried first, so the first setup and a stream right after it go over the hotspot too.
     private void htpcPairFromLink(Intent intent) {
         final com.limelight.htpc.PairLink link = com.limelight.htpc.PairLink.from(intent);
         if (link == null) {
@@ -422,27 +438,46 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
             @Override
             public void run() {
                 Toast.makeText(PcView.this, getResources().getString(R.string.htpc_pair_finding), Toast.LENGTH_SHORT).show();
+                if (!link.hasHotspot() || Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+                    // A hotspot still joined from before would keep the home addresses out of reach
+                    com.limelight.htpc.HotspotLink.release();
+                    htpcPairOverAddresses(link, false);
+                    return;
+                }
+                com.limelight.htpc.HotspotLink.connect(PcView.this, null, link.hotspotSsid, link.hotspotPassphrase,
+                        link.hotspotAddress, new com.limelight.htpc.HotspotLink.Callback() {
+                            @Override
+                            public void onResult(ComputerDetails.AddressTuple address) {
+                                htpcPairOverAddresses(link, address != null);
+                            }
+                        });
             }
         });
+    }
+
+    // htpc: overHotspot means the app is joined to the PC's hotspot, so polling asks at the hotspot address first. The
+    // link's first home address is still saved as the PC's address, for when the hotspot is down.
+    private void htpcPairOverAddresses(final com.limelight.htpc.PairLink link, final boolean overHotspot) {
         new Thread(new Runnable() {
             @Override
             public void run() {
                 ComputerDetails found = null;
-                for (String address : link.addresses) {
-                    try {
-                        URI uri = new URI("moonlight://" + address);
-                        if (uri.getHost() == null) {
-                            continue;
-                        }
-                        ComputerDetails details = new ComputerDetails();
-                        details.manualAddress = new ComputerDetails.AddressTuple(uri.getHost(),
-                                uri.getPort() == -1 ? NvHTTP.DEFAULT_HTTP_PORT : uri.getPort());
-                        if (managerBinder != null && managerBinder.addComputerBlocking(details)) {
-                            found = managerBinder.getComputer(details.uuid);
+                if (overHotspot) {
+                    found = htpcAddFromLinkAddress(link.addresses.get(0));
+                    if (found == null) {
+                        LimeLog.warning("htpc: the PC didn't answer on its hotspot, trying its home addresses");
+                        com.limelight.htpc.HotspotLink.release();
+                    }
+                    else {
+                        com.limelight.htpc.HotspotLink.setOwner(found.uuid);
+                    }
+                }
+                if (found == null) {
+                    for (String address : link.addresses) {
+                        found = htpcAddFromLinkAddress(address);
+                        if (found != null) {
                             break;
                         }
-                    } catch (URISyntaxException | InterruptedException e) {
-                        LimeLog.warning("htpc: pairing link address " + address + ": " + e);
                     }
                 }
                 final ComputerDetails computer = found;
@@ -453,7 +488,7 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
                             Toast.makeText(PcView.this, getResources().getString(R.string.htpc_pair_unreachable), Toast.LENGTH_LONG).show();
                         }
                         else {
-                            doPair(computer, link.pin, link.certSha256);
+                            doPair(computer, link);
                         }
                     }
                 });
@@ -461,12 +496,34 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
         }).start();
     }
 
-    private void doPair(final ComputerDetails computer) {
-        doPair(computer, null, null);
+    // htpc: adds the PC at one address from a pairing link, null when it doesn't answer there
+    private ComputerDetails htpcAddFromLinkAddress(String address) {
+        try {
+            URI uri = new URI("moonlight://" + address);
+            if (uri.getHost() == null) {
+                return null;
+            }
+            ComputerDetails details = new ComputerDetails();
+            details.manualAddress = new ComputerDetails.AddressTuple(uri.getHost(),
+                    uri.getPort() == -1 ? NvHTTP.DEFAULT_HTTP_PORT : uri.getPort());
+            if (managerBinder != null && managerBinder.addComputerBlocking(details)) {
+                return managerBinder.getComputer(details.uuid);
+            }
+        } catch (URISyntaxException | InterruptedException e) {
+            LimeLog.warning("htpc: pairing link address " + address + ": " + e);
+        }
+        return null;
     }
 
-    // htpc: pin and certSha256 come from a pairing QR code, otherwise a PIN is made up to type on the PC
-    private void doPair(final ComputerDetails computer, final String linkPin, final String certSha256) {
+    private void doPair(final ComputerDetails computer) {
+        doPair(computer, null);
+    }
+
+    // htpc: link is the pairing QR code it came from, with the PIN and certificate to check; without one a PIN is
+    // made up to type on the PC
+    private void doPair(final ComputerDetails computer, final com.limelight.htpc.PairLink link) {
+        final String linkPin = link != null ? link.pin : null;
+        final String certSha256 = link != null ? link.certSha256 : null;
         if (computer.state == ComputerDetails.State.OFFLINE || computer.activeAddress == null) {
             Toast.makeText(PcView.this, getResources().getString(R.string.pair_pc_offline), Toast.LENGTH_SHORT).show();
             return;
@@ -564,6 +621,21 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
                     public void run() {
                         if (toastMessage != null) {
                             Toast.makeText(PcView.this, toastMessage, Toast.LENGTH_LONG).show();
+                        }
+
+                        // htpc: remember the PC's hotspot from the code it paired with, or forget an old one the
+                        // code no longer has. A failed pairing has nothing to stream, so leave any hotspot.
+                        if (link != null && toastSuccess) {
+                            if (link.hasHotspot()) {
+                                com.limelight.htpc.HotspotLink.store(PcView.this, computer.uuid, link.hotspotSsid,
+                                        link.hotspotPassphrase, link.hotspotAddress);
+                            }
+                            else {
+                                com.limelight.htpc.HotspotLink.forget(PcView.this, computer.uuid);
+                            }
+                        }
+                        else if (link != null) {
+                            com.limelight.htpc.HotspotLink.release();
                         }
 
                         if (toastSuccess) {
@@ -674,6 +746,9 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
             Toast.makeText(PcView.this, getResources().getString(R.string.error_manager_not_running), Toast.LENGTH_LONG).show();
             return;
         }
+
+        // htpc: coming back from the app list leaves the PC's hotspot
+        htpcLeftForApps = true;
 
         Intent i = new Intent(this, AppView.class);
         i.putExtra(AppView.NAME_EXTRA, computer.name);
@@ -836,21 +911,42 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
             @Override
             public void onItemClick(AdapterView<?> arg0, View arg1, int pos,
                                     long id) {
-                ComputerObject computer = (ComputerObject) pcGridAdapter.getItem(pos);
-                if (computer.details.state == ComputerDetails.State.UNKNOWN ||
-                    computer.details.state == ComputerDetails.State.OFFLINE) {
-                    // Open the context menu if a PC is offline or refreshing
-                    openContextMenu(arg1);
-                } else if (computer.details.pairState != PairState.PAIRED) {
-                    // Pair an unpaired machine by default
-                    doPair(computer.details);
-                } else {
-                    doAppList(computer.details, false, false);
+                final ComputerObject computer = (ComputerObject) pcGridAdapter.getItem(pos);
+                final View clicked = arg1;
+                // htpc: join the PC's own hotspot first when it has one, so the app list and the stream go over
+                // it; when it isn't up this carries on as before. The PC may look offline when the phone is away
+                // from the home network but in reach of the hotspot.
+                if (com.limelight.htpc.HotspotLink.has(PcView.this, computer.details.uuid)) {
+                    com.limelight.htpc.HotspotLink.prepare(PcView.this, managerBinder, computer.details, new Runnable() {
+                        @Override
+                        public void run() {
+                            ComputerDetails current = managerBinder != null ?
+                                    managerBinder.getComputer(computer.details.uuid) : null;
+                            htpcOpenComputer(current != null ? current : computer.details, clicked);
+                        }
+                    });
+                }
+                else {
+                    htpcOpenComputer(computer.details, arg1);
                 }
             }
         });
         UiHelper.applyStatusBarPadding(listView);
         registerForContextMenu(listView);
+    }
+
+    // htpc: what tapping a PC did before, now also run after trying its hotspot
+    private void htpcOpenComputer(ComputerDetails details, View clicked) {
+        if (details.state == ComputerDetails.State.UNKNOWN ||
+            details.state == ComputerDetails.State.OFFLINE) {
+            // Open the context menu if a PC is offline or refreshing
+            openContextMenu(clicked);
+        } else if (details.pairState != PairState.PAIRED) {
+            // Pair an unpaired machine by default
+            doPair(details);
+        } else {
+            doAppList(details, false, false);
+        }
     }
 
     public static class ComputerObject {
