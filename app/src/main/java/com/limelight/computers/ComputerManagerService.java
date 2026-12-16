@@ -16,6 +16,7 @@ import java.util.concurrent.locks.ReentrantLock;
 import com.limelight.LimeLog;
 import com.limelight.binding.PlatformBinding;
 import com.limelight.discovery.DiscoveryService;
+import com.limelight.htpc.HotspotLink;
 import com.limelight.nvstream.NvConnection;
 import com.limelight.nvstream.http.ComputerDetails;
 import com.limelight.nvstream.http.NvApp;
@@ -625,6 +626,9 @@ public class ComputerManagerService extends Service {
     }
 
     private ComputerDetails parallelPollPc(ComputerDetails details) throws InterruptedException {
+        // htpc: while the app is joined to this PC's own hotspot, its home addresses can't be reached from the app,
+        // so the hotspot address comes first and becomes the active address
+        ParallelPollTuple hotspotInfo = new ParallelPollTuple(HotspotLink.pollAddressFor(details.uuid), details);
         ParallelPollTuple localInfo = new ParallelPollTuple(details.localAddress, details);
         ParallelPollTuple manualInfo = new ParallelPollTuple(details.manualAddress, details);
         ParallelPollTuple remoteInfo = new ParallelPollTuple(details.remoteAddress, details);
@@ -633,12 +637,31 @@ public class ComputerManagerService extends Service {
         // These must be started in order of precedence for the deduplication algorithm
         // to result in the correct behavior.
         HashSet<ComputerDetails.AddressTuple> uniqueAddresses = new HashSet<>();
+        startParallelPollThread(hotspotInfo, uniqueAddresses); // htpc
         startParallelPollThread(localInfo, uniqueAddresses);
         startParallelPollThread(manualInfo, uniqueAddresses);
         startParallelPollThread(remoteInfo, uniqueAddresses);
         startParallelPollThread(ipv6Info, uniqueAddresses);
 
         try {
+            // htpc: the hotspot first
+            synchronized (hotspotInfo) {
+                while (!hotspotInfo.complete) {
+                    hotspotInfo.wait();
+                }
+
+                if (hotspotInfo.returnedDetails != null) {
+                    hotspotInfo.returnedDetails.activeAddress = hotspotInfo.address;
+                    // Sunshine reports the address the request came in on as the PC's local one. Keep the home
+                    // network's local address for when the hotspot is down again.
+                    ComputerDetails.AddressTuple reported = hotspotInfo.returnedDetails.localAddress;
+                    if (reported != null && reported.address.equals(hotspotInfo.address.address)) {
+                        hotspotInfo.returnedDetails.localAddress = null;
+                    }
+                    return hotspotInfo.returnedDetails;
+                }
+            }
+
             // Check local first
             synchronized (localInfo) {
                 while (!localInfo.complete) {
@@ -689,6 +712,7 @@ public class ComputerManagerService extends Service {
         } finally {
             // Stop any further polling if we've found a working address or we've been
             // interrupted by an attempt to stop polling.
+            hotspotInfo.interrupt(); // htpc
             localInfo.interrupt();
             manualInfo.interrupt();
             remoteInfo.interrupt();
@@ -746,6 +770,11 @@ public class ComputerManagerService extends Service {
                     LimeLog.info("Resetting PC state for new available network");
                     synchronized (pollingTuples) {
                         for (PollingTuple tuple : pollingTuples) {
+                            // htpc: joining a PC's hotspot can switch the phone's default network, but that PC was
+                            // just reached over the hotspot and still is
+                            if (HotspotLink.isActiveFor(tuple.computer.uuid)) {
+                                continue;
+                            }
                             tuple.computer.state = ComputerDetails.State.UNKNOWN;
                             if (listener != null) {
                                 listener.notifyComputerUpdated(tuple.computer);
@@ -759,6 +788,11 @@ public class ComputerManagerService extends Service {
                     LimeLog.info("Offlining PCs due to network loss");
                     synchronized (pollingTuples) {
                         for (PollingTuple tuple : pollingTuples) {
+                            // htpc: joining a PC's hotspot can drop the phone's home WiFi, but that PC is still
+                            // reachable over the hotspot
+                            if (HotspotLink.isActiveFor(tuple.computer.uuid)) {
+                                continue;
+                            }
                             tuple.computer.state = ComputerDetails.State.OFFLINE;
                             if (listener != null) {
                                 listener.notifyComputerUpdated(tuple.computer);

@@ -1057,6 +1057,12 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     protected void onDestroy() {
         super.onDestroy();
 
+        // htpc: the stream is over, so leave the PC's hotspot and let the phone go back to its home WiFi. A next game
+        // from the app list joins it again. Not when Android only recreates the activity, as the stream goes on.
+        if (isFinishing()) {
+            com.limelight.htpc.HotspotLink.release();
+        }
+
         if (controllerHandler != null) {
             controllerHandler.destroy();
         }

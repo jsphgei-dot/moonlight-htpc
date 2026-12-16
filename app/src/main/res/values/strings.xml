@@ -45,6 +45,7 @@
     <!-- htpc: pairing from HTPC Suite\'s QR code -->
     <string name="htpc_pair_finding">Finding the PC from the QR code…</string>
     <string name="htpc_pair_unreachable">Couldn\'t reach the PC from the QR code. Check the phone is on the same WiFi or on Tailscale, then scan it again.</string>
+    <string name="htpc_hotspot_connecting">Connecting to %1$s\'s network…</string>
     <string name="htpc_pair_from_code">Pairing with the PC from its QR code. The PC enters the PIN by itself.</string>
     <string name="pair_pairing_help">If your host PC is running Sunshine, navigate to the Sunshine web UI to enter the PIN.</string>
     <string name="pair_incorrect_pin">Incorrect PIN</string>

@@ -75,8 +75,20 @@ public class ServerHelper {
         return intent;
     }
 
-    public static void doStart(Activity parent, NvApp app, ComputerDetails computer,
-                               ComputerManagerService.ComputerManagerBinder managerBinder) {
+    public static void doStart(final Activity parent, final NvApp app, final ComputerDetails computer,
+                               final ComputerManagerService.ComputerManagerBinder managerBinder) {
+        // htpc: join the PC's own hotspot first when it has one, as tapping the PC does. It matters for a second game
+        // from the app list, since the hotspot is left when a stream ends.
+        com.limelight.htpc.HotspotLink.prepare(parent, managerBinder, computer, new Runnable() {
+            @Override
+            public void run() {
+                htpcStart(parent, app, computer, managerBinder);
+            }
+        });
+    }
+
+    private static void htpcStart(Activity parent, NvApp app, ComputerDetails computer,
+                                  ComputerManagerService.ComputerManagerBinder managerBinder) {
         if (computer.state == ComputerDetails.State.OFFLINE || computer.activeAddress == null) {
             Toast.makeText(parent, parent.getResources().getString(R.string.pair_pc_offline), Toast.LENGTH_SHORT).show();
             return;
