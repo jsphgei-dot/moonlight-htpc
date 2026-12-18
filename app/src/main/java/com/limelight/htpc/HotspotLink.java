@@ -2,6 +2,7 @@ package com.limelight.htpc;
 
 import android.annotation.TargetApi;
 import android.app.Activity;
+import android.app.Application;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.net.ConnectivityManager;
@@ -10,6 +11,7 @@ import android.net.NetworkCapabilities;
 import android.net.NetworkRequest;
 import android.net.wifi.WifiNetworkSpecifier;
 import android.os.Build;
+import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.widget.Toast;
@@ -19,7 +21,10 @@ import com.limelight.R;
 import com.limelight.computers.ComputerManagerService;
 import com.limelight.nvstream.http.ComputerDetails;
 import com.limelight.nvstream.http.NvHTTP;
+import com.limelight.utils.NetHelper;
 
+import java.io.IOException;
+import java.net.DatagramSocket;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.util.HashSet;
@@ -57,6 +62,53 @@ public class HotspotLink {
     private static ComputerDetails.AddressTuple address;
     // The PC the hotspot belongs to; null while a first pairing is still finding out which PC it is
     private static String owner;
+
+    // Leaving or closing the app leaves the hotspot at once, game still running on the PC or not. Otherwise Android
+    // holds the phone on it until the app's process ends, which can be long after it was swiped away.
+    // Moving between the app's own screens starts the next one before the last one stops, so the app is hidden when
+    // the screen that started last stops. Only once joined, so Android's approval screen can't cancel its own request.
+    private static final Application.ActivityLifecycleCallbacks leaveWhenHidden = new Application.ActivityLifecycleCallbacks() {
+        private Activity lastStarted;
+
+        @Override
+        public void onActivityStarted(Activity activity) {
+            lastStarted = activity;
+            hidden = false;
+        }
+
+        @Override
+        public void onActivityStopped(Activity activity) {
+            if ((lastStarted != null && lastStarted != activity) || activity.isChangingConfigurations()) {
+                return;
+            }
+            lastStarted = null;
+            hidden = true;
+            boolean joined;
+            synchronized (lock) {
+                joined = network != null;
+            }
+            if (joined) {
+                release();
+            }
+        }
+
+        @Override
+        public void onActivityCreated(Activity activity, Bundle state) {}
+
+        @Override
+        public void onActivityResumed(Activity activity) {}
+
+        @Override
+        public void onActivityPaused(Activity activity) {}
+
+        @Override
+        public void onActivitySaveInstanceState(Activity activity, Bundle state) {}
+
+        @Override
+        public void onActivityDestroyed(Activity activity) {}
+    };
+    private static boolean watching;
+    private static boolean hidden;
 
     private HotspotLink() {}
 
@@ -118,7 +170,37 @@ public class HotspotLink {
 
         // Only one hotspot at a time
         release();
+        if (vpnBlocks(context)) {
+            LimeLog.info("htpc: a VPN keeps the app off the PC's hotspot");
+            Toast.makeText(context, R.string.htpc_hotspot_vpn, Toast.LENGTH_LONG).show();
+            main.post(() -> callback.onResult(null));
+            return;
+        }
         requestNetwork(context, uuid, ssid, passphrase, target, main, callback);
+    }
+
+    // Whether a VPN that apps can't bypass, such as Tailscale, is on: no socket can use the network underneath it
+    private static boolean vpnBlocks(Context context) {
+        if (!NetHelper.isActiveNetworkVpn(context)) {
+            return false;
+        }
+        ConnectivityManager cm = (ConnectivityManager) context.getApplicationContext().getSystemService(Context.CONNECTIVITY_SERVICE);
+        boolean blocked = false;
+        for (Network candidate : cm.getAllNetworks()) {
+            NetworkCapabilities caps = cm.getNetworkCapabilities(candidate);
+            if (caps == null || !caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN) ||
+                    !caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) ||
+                    !caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_RESTRICTED)) {
+                continue;
+            }
+            try (DatagramSocket socket = new DatagramSocket()) {
+                candidate.bindSocket(socket);
+                return false;
+            } catch (IOException e) {
+                blocked = true;
+            }
+        }
+        return blocked;
     }
 
     @TargetApi(Build.VERSION_CODES.Q)
@@ -164,6 +246,12 @@ public class HotspotLink {
                 rememberApproved(app, ssid);
                 LimeLog.info("htpc: joined the PC's hotspot " + ssid);
                 answer(target);
+                // Left the app while joining. Android's approval screen also hides the app, so give it time to come back
+                main.postDelayed(() -> {
+                    if (hidden && current()) {
+                        release();
+                    }
+                }, 3000);
             }
 
             @Override
@@ -208,6 +296,10 @@ public class HotspotLink {
             connectivity = cm;
             request = networkCallback;
             requestSsid = ssid;
+            if (!watching) {
+                watching = true;
+                ((Application) app).registerActivityLifecycleCallbacks(leaveWhenHidden);
+            }
         }
         try {
             cm.requestNetwork(networkRequest, networkCallback, main, approvedBefore ? TIMEOUT_MS : FIRST_TIME_TIMEOUT_MS);
@@ -296,8 +388,10 @@ public class HotspotLink {
             return;
         }
 
-        Toast.makeText(activity, activity.getResources().getString(R.string.htpc_hotspot_connecting, computer.name),
-                Toast.LENGTH_SHORT).show();
+        if (!vpnBlocks(activity)) {
+            Toast.makeText(activity, activity.getResources().getString(R.string.htpc_hotspot_connecting, computer.name),
+                    Toast.LENGTH_SHORT).show();
+        }
         connect(activity, uuid, result -> {
             if (result == null) {
                 if (!activity.isFinishing()) {
@@ -313,6 +407,10 @@ public class HotspotLink {
                 activity.runOnUiThread(() -> {
                     if (!activity.isFinishing()) {
                         onReady.run();
+                    }
+                    else {
+                        // Backed out while joining, so nothing else would leave the hotspot
+                        release();
                     }
                 });
             }).start();
