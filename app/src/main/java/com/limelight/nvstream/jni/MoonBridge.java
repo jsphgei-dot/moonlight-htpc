@@ -418,5 +418,16 @@ public class MoonBridge {
 
     public static native boolean guessControllerHasShareButton(int vendorId, int productId);
 
+    // htpc: the phone's microphone and camera, sent by htpc_media.c
+    public static native boolean sendPhoneSources(byte sources);
+
+    public static native boolean startMicrophoneEncoder();
+
+    public static native void stopMicrophoneEncoder();
+
+    public static native boolean sendMicrophoneFrame(short[] pcm);
+
+    public static native boolean sendCameraFrame(byte sensor, byte[] jpeg, int length);
+
     public static native void init();
 }

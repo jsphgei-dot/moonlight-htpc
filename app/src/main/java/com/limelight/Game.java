@@ -17,6 +17,7 @@ import com.limelight.binding.video.CrashListener;
 import com.limelight.binding.video.MediaCodecDecoderRenderer;
 import com.limelight.binding.video.MediaCodecHelper;
 import com.limelight.binding.video.PerfOverlayListener;
+import com.limelight.htpc.PhoneMedia;
 import com.limelight.nvstream.NvConnection;
 import com.limelight.nvstream.NvConnectionListener;
 import com.limelight.nvstream.StreamConfiguration;
@@ -110,6 +111,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     private static final int THREE_FINGER_TAP_THRESHOLD = 300;
 
     private ControllerHandler controllerHandler;
+    private PhoneMedia phoneMedia;
     private KeyboardTranslator keyboardTranslator;
     private VirtualController virtualController;
 
@@ -503,6 +505,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                 httpsPort, uniqueId, config,
                 PlatformBinding.getCryptoProvider(this), serverCert);
         controllerHandler = new ControllerHandler(this, conn, this, prefConfig);
+        phoneMedia = new PhoneMedia(this, prefConfig.phoneMicrophone, prefConfig.phoneCamera);
         keyboardTranslator = new KeyboardTranslator();
 
         InputManager inputManager = (InputManager) getSystemService(Context.INPUT_SERVICE);
@@ -2269,6 +2272,8 @@ public class Game extends Activity implements SurfaceHolder.Callback,
             // during the process of stopping this one.
             new Thread() {
                 public void run() {
+                    // Both send through the connection, so they end first
+                    phoneMedia.stop();
                     conn.stop();
                 }
             }.start();
@@ -2445,6 +2450,9 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                 // htpc: the phone's motion for 3DS and Wii U games, when no gamepad is connected
                 controllerHandler.startPhoneMotion();
 
+                // htpc: tells the PC which of the phone's microphone and cameras its games may use
+                phoneMedia.announce();
+
                 // Hide the mouse cursor now after a short delay.
                 // Doing it before dismissing the spinner seems to be undone
                 // when the spinner gets displayed. On Android Q, even now
@@ -2524,6 +2532,10 @@ public class Game extends Activity implements SurfaceHolder.Callback,
 
     @Override
     public void setMotionEventState(short controllerNumber, byte motionType, short reportRateHz) {
+        if (controllerNumber == PhoneMedia.CONTROLLER) {
+            phoneMedia.request(motionType, reportRateHz != 0);
+            return;
+        }
         controllerHandler.handleSetMotionEventState(controllerNumber, motionType, reportRateHz);
     }
 

@@ -131,6 +131,16 @@
             android:title="@string/title_checkbox_htpc_phone_motion"
             android:summary="@string/summary_checkbox_htpc_phone_motion"
             android:defaultValue="true" />
+        <CheckBoxPreference
+            android:key="checkbox_htpc_phone_microphone"
+            android:title="@string/title_checkbox_htpc_phone_microphone"
+            android:summary="@string/summary_checkbox_htpc_phone_microphone"
+            android:defaultValue="false" />
+        <CheckBoxPreference
+            android:key="checkbox_htpc_phone_camera"
+            android:title="@string/title_checkbox_htpc_phone_camera"
+            android:summary="@string/summary_checkbox_htpc_phone_camera"
+            android:defaultValue="false" />
     </PreferenceCategory>
     <PreferenceCategory android:title="@string/category_input_settings"
         android:key="category_input_settings">

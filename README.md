@@ -20,6 +20,9 @@ Moonlight release. For anything else, use upstream Moonlight.
 * **The phone as a motion controller:** with no gamepad connected to the phone, "Send the phone's motion" (on by
   default) reports a PlayStation controller with only motion sensors, so the PC gets the phone's tilt. The HTPC suite
   passes it to Azahar and Cemu for 3DS and Wii U games.
+* **The phone's microphone and cameras:** "Send the phone's microphone" and "Send the phone's cameras" (both off by
+  default) let games on the PC hear and see through the phone, with sunshine-htpc on the PC. The microphone is on for
+  the whole stream, and a camera only while a game uses it.
 * **Update check:** on start it looks for a newer release here and offers its APK. Android installs it only over an app
   signed with the same key.
 

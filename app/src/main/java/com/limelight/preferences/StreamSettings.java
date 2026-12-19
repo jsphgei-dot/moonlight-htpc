@@ -1,5 +1,6 @@
 package com.limelight.preferences;
 
+import android.Manifest;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
@@ -26,6 +27,7 @@ import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowInsets;
+import android.widget.Toast;
 
 import com.limelight.LimeLog;
 import com.limelight.PcView;
@@ -270,12 +272,44 @@ public class StreamSettings extends Activity {
             return view;
         }
 
+        // The setting turns on only once Android grants the permission
+        private void askPermissionFor(final String key, final String permission) {
+            findPreference(key).setOnPreferenceChangeListener(new Preference.OnPreferenceChangeListener() {
+                @Override
+                public boolean onPreferenceChange(Preference preference, Object newValue) {
+                    if (!(Boolean) newValue || Build.VERSION.SDK_INT < Build.VERSION_CODES.M ||
+                            getActivity().checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED) {
+                        return true;
+                    }
+                    requestPermissions(new String[] { permission }, 0);
+                    return false;
+                }
+            });
+        }
+
+        @Override
+        public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+            for (int index = 0; index < permissions.length; index++) {
+                if (grantResults[index] != PackageManager.PERMISSION_GRANTED) {
+                    Toast.makeText(getActivity(), R.string.htpc_permission_denied, Toast.LENGTH_LONG).show();
+                    continue;
+                }
+                ((CheckBoxPreference) findPreference(Manifest.permission.CAMERA.equals(permissions[index]) ?
+                        PreferenceConfiguration.PHONE_CAMERA_PREF_STRING :
+                        PreferenceConfiguration.PHONE_MICROPHONE_PREF_STRING)).setChecked(true);
+            }
+        }
+
         @Override
         public void onCreate(Bundle savedInstanceState) {
             super.onCreate(savedInstanceState);
 
             addPreferencesFromResource(R.xml.preferences);
             PreferenceScreen screen = getPreferenceScreen();
+
+            // htpc: the permission is asked for here, since Android's prompt would cover a game later
+            askPermissionFor(PreferenceConfiguration.PHONE_MICROPHONE_PREF_STRING, Manifest.permission.RECORD_AUDIO);
+            askPermissionFor(PreferenceConfiguration.PHONE_CAMERA_PREF_STRING, Manifest.permission.CAMERA);
 
             // hide on-screen controls category on non touch screen devices
             if (!getActivity().getPackageManager().hasSystemFeature(PackageManager.FEATURE_TOUCHSCREEN)) {

@@ -42,6 +42,12 @@
     <!-- htpc: the phone as a motion controller -->
     <string name="title_checkbox_htpc_phone_motion">Send the phone\'s motion</string>
     <string name="summary_checkbox_htpc_phone_motion">When no gamepad is connected to the phone, sends its motion sensors to the PC as a PlayStation controller, so tilting the phone tilts 3DS and Wii U games.</string>
+    <!-- htpc: the phone\'s microphone and cameras -->
+    <string name="title_checkbox_htpc_phone_microphone">Send the phone\'s microphone</string>
+    <string name="summary_checkbox_htpc_phone_microphone">While you stream, sends the phone\'s microphone to the PC, for DS and 3DS games that listen. Any program on the PC can record it until the stream ends.</string>
+    <string name="title_checkbox_htpc_phone_camera">Send the phone\'s cameras</string>
+    <string name="summary_checkbox_htpc_phone_camera">Lets 3DS games use the phone\'s front and back cameras. A camera is on only while a program on the PC uses it.</string>
+    <string name="htpc_permission_denied">Moonlight HTPC doesn\'t have permission. Allow it in the phone\'s app settings.</string>
     <!-- htpc: pairing from HTPC Suite\'s QR code -->
     <string name="htpc_pair_finding">Finding the PC from the QR code…</string>
     <string name="htpc_pair_unreachable">Couldn\'t reach the PC from the QR code. Check the phone is on the same WiFi or on Tailscale, then scan it again.</string>

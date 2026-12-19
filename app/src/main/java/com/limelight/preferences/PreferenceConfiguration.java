@@ -70,6 +70,9 @@ public class PreferenceConfiguration {
     private static final String GAMEPAD_MOTION_FALLBACK_PREF_STRING = "checkbox_gamepad_motion_fallback";
     // htpc: the phone itself as a motion controller, for 3DS and Wii U games
     private static final String PHONE_MOTION_PREF_STRING = "checkbox_htpc_phone_motion";
+    // htpc: the phone's microphone and cameras, for games that listen or take pictures
+    static final String PHONE_MICROPHONE_PREF_STRING = "checkbox_htpc_phone_microphone";
+    static final String PHONE_CAMERA_PREF_STRING = "checkbox_htpc_phone_camera";
 
     static final String DEFAULT_RESOLUTION = "1280x720";
     static final String DEFAULT_FPS = "60";
@@ -159,6 +162,8 @@ public class PreferenceConfiguration {
     public boolean gamepadTouchpadAsMouse;
     public boolean gamepadMotionSensorsFallbackToDevice;
     public boolean phoneMotion;
+    public boolean phoneMicrophone;
+    public boolean phoneCamera;
 
     public static boolean isNativeResolution(int width, int height) {
         // It's not a native resolution if it matches an existing resolution option
@@ -606,6 +611,8 @@ public class PreferenceConfiguration {
         config.gamepadMotionSensors = prefs.getBoolean(GAMEPAD_MOTION_SENSORS_PREF_STRING, DEFAULT_GAMEPAD_MOTION_SENSORS);
         config.gamepadMotionSensorsFallbackToDevice = prefs.getBoolean(GAMEPAD_MOTION_FALLBACK_PREF_STRING, DEFAULT_GAMEPAD_MOTION_FALLBACK);
         config.phoneMotion = prefs.getBoolean(PHONE_MOTION_PREF_STRING, DEFAULT_PHONE_MOTION);
+        config.phoneMicrophone = prefs.getBoolean(PHONE_MICROPHONE_PREF_STRING, false);
+        config.phoneCamera = prefs.getBoolean(PHONE_CAMERA_PREF_STRING, false);
 
         return config;
     }
