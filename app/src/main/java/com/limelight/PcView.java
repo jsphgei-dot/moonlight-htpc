@@ -468,9 +468,6 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
                         LimeLog.warning("htpc: the PC didn't answer on its hotspot, trying its home addresses");
                         com.limelight.htpc.HotspotLink.release();
                     }
-                    else {
-                        com.limelight.htpc.HotspotLink.setOwner(found.uuid);
-                    }
                 }
                 if (found == null) {
                     for (String address : link.addresses) {

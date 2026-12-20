@@ -651,6 +651,8 @@ public class ComputerManagerService extends Service {
                 }
 
                 if (hotspotInfo.returnedDetails != null) {
+                    // A first pairing only now learns which PC this is, and its next poll asks by uuid
+                    HotspotLink.setOwner(hotspotInfo.returnedDetails.uuid);
                     hotspotInfo.returnedDetails.activeAddress = hotspotInfo.address;
                     // Sunshine reports the address the request came in on as the PC's local one. Keep the home
                     // network's local address for when the hotspot is down again.

@@ -317,7 +317,7 @@ public class HotspotLink {
         }
     }
 
-    // After a first pairing over the hotspot, once the PC's uuid is known
+    // Once the PC answers over the hotspot, so its uuid is known
     public static void setOwner(String uuid) {
         synchronized (lock) {
             if (network != null) {
