@@ -253,6 +253,16 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
 
         // htpc: offer a newer release
         com.limelight.htpc.UpdateCheck.start(this);
+
+        com.limelight.htpc.PhonePermissions.askOnce(this);
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == com.limelight.htpc.PhonePermissions.REQUEST) {
+            com.limelight.htpc.PhonePermissions.answered(this, permissions, grantResults);
+        }
     }
 
     private void startComputerUpdates() {

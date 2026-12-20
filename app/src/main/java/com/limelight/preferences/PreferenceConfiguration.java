@@ -165,6 +165,11 @@ public class PreferenceConfiguration {
     public boolean phoneMicrophone;
     public boolean phoneCamera;
 
+    // The setting that sends what an Android permission gives access to
+    public static String phoneSettingFor(String permission) {
+        return android.Manifest.permission.CAMERA.equals(permission) ? PHONE_CAMERA_PREF_STRING : PHONE_MICROPHONE_PREF_STRING;
+    }
+
     public static boolean isNativeResolution(int width, int height) {
         // It's not a native resolution if it matches an existing resolution option
         if (width == 640 && height == 360) {

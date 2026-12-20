@@ -294,9 +294,8 @@ public class StreamSettings extends Activity {
                     Toast.makeText(getActivity(), R.string.htpc_permission_denied, Toast.LENGTH_LONG).show();
                     continue;
                 }
-                ((CheckBoxPreference) findPreference(Manifest.permission.CAMERA.equals(permissions[index]) ?
-                        PreferenceConfiguration.PHONE_CAMERA_PREF_STRING :
-                        PreferenceConfiguration.PHONE_MICROPHONE_PREF_STRING)).setChecked(true);
+                ((CheckBoxPreference) findPreference(PreferenceConfiguration.phoneSettingFor(permissions[index])))
+                        .setChecked(true);
             }
         }
 
