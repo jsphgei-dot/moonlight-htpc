@@ -34,7 +34,12 @@
     document.getElementById("bad").hidden = false;
     return;
   }
-  var query = new URLSearchParams({ a: a.join(","), p: p, f: f, n: n }).toString();
+  var details = { a: a.join(","), p: p, f: f, n: n };
+  // Name, password and PC address of the PC's own WiFi network
+  ["w", "k", "h"].forEach(function (key) {
+    if (given.get(key)) details[key] = given.get(key);
+  });
+  var query = new URLSearchParams(details).toString();
   var install = new URL("../", location.href).href;
   var intent = "intent://pair?" + query + "#Intent;scheme=moonlight-htpc;package=com.limelight.htpc;S.browser_fallback_url=" +
     encodeURIComponent(install) + ";end";
