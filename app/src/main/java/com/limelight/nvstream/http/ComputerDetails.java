@@ -78,6 +78,10 @@ public class ComputerDetails {
     public boolean nvidiaServer;
     // htpc: portrait or landscape when the PC says which shape its streamed screen is, otherwise null
     public String screenOrientation;
+    // htpc: the PC's own WiFi network, null when it has none or the answer didn't come from the paired PC itself
+    public String hotspotSsid;
+    public String hotspotPassphrase;
+    public String hotspotAddress;
 
     public ComputerDetails() {
         // Use defaults

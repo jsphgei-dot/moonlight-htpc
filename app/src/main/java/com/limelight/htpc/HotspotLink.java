@@ -31,9 +31,10 @@ import java.util.HashSet;
 import java.util.Set;
 
 // The PC's own WiFi network. During a game HTPC Suite can run a hotspot just for the phone, which avoids the lag spikes a
-// busy home router adds. The pairing QR code hands over its name, passphrase and the PC's address on it; when the PC is
-// tapped, the app asks Android to join that network for this app only and streams over it. When the hotspot isn't up,
-// the request times out and everything carries on over the home network as before.
+// busy home router adds. The pairing QR code hands over its name, passphrase and the PC's address on it, and a paired PC
+// tells them in its server info; when the PC is tapped, the app asks Android to join that network for this app only and
+// streams over it. When the hotspot isn't up, the request times out and everything carries on over the home network as
+// before.
 //
 // Joining is per app: the process is bound to the hotspot, so while it is joined the PC's home addresses can't be
 // reached from the app, and other apps keep using the phone's normal connection. Releasing lets the phone go back to
@@ -123,6 +124,21 @@ public class HotspotLink {
                 .putString(uuid + ".pass", passphrase)
                 .putString(uuid + ".host", host)
                 .apply();
+    }
+
+    // Remember the hotspot a paired PC told in its server info. Polls repeat every few seconds, so only changes are saved
+    public static void learn(Context context, ComputerDetails details) {
+        if (details.hotspotSsid == null || details.hotspotPassphrase == null || parseAddress(details.hotspotAddress) == null) {
+            return;
+        }
+        SharedPreferences p = prefs(context);
+        if (details.hotspotSsid.equals(p.getString(details.uuid + ".ssid", null)) &&
+                details.hotspotPassphrase.equals(p.getString(details.uuid + ".pass", null)) &&
+                details.hotspotAddress.equals(p.getString(details.uuid + ".host", null))) {
+            return;
+        }
+        store(context, details.uuid, details.hotspotSsid, details.hotspotPassphrase, details.hotspotAddress);
+        LimeLog.info("htpc: the PC told its hotspot " + details.hotspotSsid);
     }
 
     public static void forget(Context context, String uuid) {
@@ -400,7 +416,8 @@ public class HotspotLink {
                 return;
             }
             new Thread(() -> {
-                if (!pollThroughHotspot(binder, uuid)) {
+                // Right after joining, a reply can get lost until the request times out, so the PC is asked twice
+                if (!pollThroughHotspot(binder, uuid) && !pollThroughHotspot(binder, uuid)) {
                     LimeLog.warning("htpc: the PC didn't answer on its hotspot");
                     release();
                 }

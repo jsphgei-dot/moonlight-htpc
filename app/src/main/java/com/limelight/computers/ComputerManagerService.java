@@ -570,6 +570,8 @@ public class ComputerManagerService extends Service {
                 return null;
             }
 
+            // htpc: a paired PC tells its own WiFi network here, so it needs no new QR code
+            HotspotLink.learn(this, newDetails);
             return newDetails;
         } catch (XmlPullParserException e) {
             e.printStackTrace();

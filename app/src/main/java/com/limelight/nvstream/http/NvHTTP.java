@@ -299,8 +299,12 @@ public class NvHTTP {
         }
     }
     
+    // htpc: whether the last server info came over HTTPS from the PC whose certificate is pinned
+    private boolean serverInfoFromPairedPc;
+
     public String getServerInfo(boolean likelyOnline) throws IOException, XmlPullParserException {
         String resp;
+        serverInfoFromPairedPc = false;
 
         // If we believe the PC is online, give it a little extra time to respond
         OkHttpClient client = likelyOnline ? httpClientLongConnectTimeout : httpClientShortConnectTimeout;
@@ -342,6 +346,8 @@ public class NvHTTP {
                 throw e;
             }
 
+            // htpc: the pinned certificate proves this came from the paired PC
+            serverInfoFromPairedPc = true;
             return resp;
         }
         else {
@@ -394,7 +400,14 @@ public class NvHTTP {
     }
     
     public ComputerDetails getComputerDetails(boolean likelyOnline) throws IOException, XmlPullParserException {
-        return getComputerDetails(getServerInfo(likelyOnline));
+        String serverInfo = getServerInfo(likelyOnline);
+        ComputerDetails details = getComputerDetails(serverInfo);
+        if (serverInfoFromPairedPc) {
+            details.hotspotSsid = getXmlString(serverInfo, "HotspotSsid", false);
+            details.hotspotPassphrase = getXmlString(serverInfo, "HotspotPassphrase", false);
+            details.hotspotAddress = getXmlString(serverInfo, "HotspotAddress", false);
+        }
+        return details;
     }
 
     // This hack is Android-specific but we do it on all platforms
