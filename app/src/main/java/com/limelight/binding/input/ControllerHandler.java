@@ -307,6 +307,11 @@ public class ControllerHandler implements InputManager.InputDeviceListener, UsbD
     // InputDevice, so it never gets the battery or LED callbacks that need one.
     private static final int PHONE_MOTION_DEVICE_ID = Integer.MIN_VALUE;
 
+    // htpc: what the PC asked of controller 0. On a resumed stream Sunshine keeps the controller and asks only once, at
+    // the start, which can be before startPhoneMotion() has run
+    private volatile short firstAccelRateHz;
+    private volatile short firstGyroRateHz;
+
     public void startPhoneMotion() {
         if (stopped || !prefConfig.phoneMotion || inputDeviceContexts.get(PHONE_MOTION_DEVICE_ID) != null) {
             return;
@@ -342,6 +347,14 @@ public class ControllerHandler implements InputManager.InputDeviceListener, UsbD
         context.reservedControllerNumber = true;
         context.assignedControllerNumber = true;
         inputDeviceContexts.put(PHONE_MOTION_DEVICE_ID, context);
+        if (context.controllerNumber == 0) {
+            if (firstAccelRateHz != 0) {
+                handleSetMotionEventState((short) 0, MoonBridge.LI_MOTION_TYPE_ACCEL, firstAccelRateHz);
+            }
+            if (firstGyroRateHz != 0) {
+                handleSetMotionEventState((short) 0, MoonBridge.LI_MOTION_TYPE_GYRO, firstGyroRateHz);
+            }
+        }
 
         short capabilities = 0;
         if (hasAccel) {
@@ -2315,6 +2328,14 @@ public class ControllerHandler implements InputManager.InputDeviceListener, UsbD
 
         // Report rate is restricted to <= 200 Hz without the HIGH_SAMPLING_RATE_SENSORS permission
         reportRateHz = (short) Math.min(200, reportRateHz);
+
+        if (controllerNumber == 0) {
+            if (motionType == MoonBridge.LI_MOTION_TYPE_ACCEL) {
+                firstAccelRateHz = reportRateHz;
+            } else if (motionType == MoonBridge.LI_MOTION_TYPE_GYRO) {
+                firstGyroRateHz = reportRateHz;
+            }
+        }
 
         for (int i = 0; i < inputDeviceContexts.size(); i++) {
             InputDeviceContext deviceContext = inputDeviceContexts.valueAt(i);
