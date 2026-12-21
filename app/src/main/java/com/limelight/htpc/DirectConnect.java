@@ -30,6 +30,8 @@ public class DirectConnect implements Runnable {
     private final String uuid, name;
     private final Runnable onReady;
     private volatile boolean cancelled;
+    // This attempt is the one that joined the network
+    private volatile boolean joinedHere;
     private ProgressDialog progress;
     private volatile int shown;
 
@@ -162,6 +164,7 @@ public class DirectConnect implements Runnable {
                     step(R.string.htpc_direct_joining);
                     boolean approved = HotspotLink.isApproved(activity, uuid);
                     if (join()) {
+                        joinedHere = true;
                         step(R.string.htpc_direct_connecting);
                         continue;
                     }
@@ -189,8 +192,9 @@ public class DirectConnect implements Runnable {
             progress.dismiss();
         }
         if (gone) {
-            // Nobody is left to use the network this joined
-            if (HotspotLink.isActiveFor(uuid) && current == null) {
+            // Nobody is left to use the network this joined. A cancelled attempt left it already, and by the time its wait
+            // ends a later attempt may be streaming over it
+            if (joinedHere && !cancelled && HotspotLink.isActiveFor(uuid) && current == null) {
                 HotspotLink.release();
             }
         }
