@@ -225,12 +225,9 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         prefConfig = PreferenceConfiguration.readPreferences(this);
         tombstonePrefs = Game.this.getSharedPreferences("DecoderTombstone", 0);
 
-        // htpc: stream in portrait when the PC says its screen is portrait, otherwise follow how the phone is held
-        // as the stream starts. The resolution is turned to match, so the PC fills a portrait picture
-        String screenOrientation = getIntent().getStringExtra(EXTRA_SCREEN_ORIENTATION);
-        htpcPortrait = "portrait".equals(screenOrientation) ||
-                (!"landscape".equals(screenOrientation) &&
-                        getResources().getConfiguration().orientation == Configuration.ORIENTATION_PORTRAIT);
+        // htpc: stream in portrait only when the PC says its screen is portrait, otherwise in landscape as Moonlight does
+        // The resolution is turned to match, so the PC fills a portrait picture
+        htpcPortrait = "portrait".equals(getIntent().getStringExtra(EXTRA_SCREEN_ORIENTATION));
         if (htpcPortrait && prefConfig.width > prefConfig.height) {
             int width = prefConfig.width;
             prefConfig.width = prefConfig.height;
