@@ -1,7 +1,7 @@
 # moonlight-htpc
 
 A fork of [Moonlight for Android](https://github.com/moonlight-stream/moonlight-android) for streaming an emulator's
-screens to a phone from the [HTPC suite](https://github.com/jsphgei-dot/htpc), with its
+screens to a phone from the [HTPC suite](https://github.com/jsphgei-dot/htpc-suite), with its
 [Sunshine fork](https://github.com/jsphgei-dot/sunshine-htpc). The changes are on the `htpc` branch, merged with each
 Moonlight release. For anything else, use upstream Moonlight.
 
