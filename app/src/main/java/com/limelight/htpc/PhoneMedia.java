@@ -15,11 +15,15 @@ import android.hardware.camera2.CameraCharacteristics;
 import android.hardware.camera2.CameraDevice;
 import android.hardware.camera2.CameraManager;
 import android.hardware.camera2.CaptureRequest;
+import android.media.AudioDeviceInfo;
 import android.media.AudioFormat;
+import android.media.AudioManager;
 import android.media.AudioRecord;
 import android.media.Image;
 import android.media.ImageReader;
 import android.media.MediaRecorder;
+import android.media.audiofx.AutomaticGainControl;
+import android.media.audiofx.NoiseSuppressor;
 import android.os.Build;
 import android.os.Handler;
 import android.os.HandlerThread;
@@ -92,7 +96,7 @@ public class PhoneMedia {
         if (sensor == MICROPHONE && microphoneAllowed) {
             stopMicrophone();
             if (on) {
-                microphone = new MicrophoneThread();
+                microphone = new MicrophoneThread(backMicrophone());
                 microphone.start();
             }
         }
@@ -165,11 +169,27 @@ public class PhoneMedia {
         }
     }
 
+    // The back microphone is made for sound from across a room, while the bottom one expects a mouth right at it
+    private AudioDeviceInfo backMicrophone() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) {
+            return null;
+        }
+        AudioManager audio = (AudioManager) activity.getSystemService(Context.AUDIO_SERVICE);
+        for (AudioDeviceInfo device : audio.getDevices(AudioManager.GET_DEVICES_INPUTS)) {
+            if (device.getType() == AudioDeviceInfo.TYPE_BUILTIN_MIC && "back".equals(device.getAddress())) {
+                return device;
+            }
+        }
+        return null;
+    }
+
     private static class MicrophoneThread extends Thread {
         volatile boolean running = true;
+        private final AudioDeviceInfo device;
 
-        MicrophoneThread() {
+        MicrophoneThread(AudioDeviceInfo device) {
             super("PhoneMicrophone");
+            this.device = device;
         }
 
         @SuppressLint("MissingPermission")
@@ -180,15 +200,29 @@ public class PhoneMedia {
                     AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT));
             AudioRecord recorder;
             try {
-                // Voice recognition leaves the sound unprocessed. The other sources filter out blowing on the
-                // microphone, which DS games listen for
-                recorder = new AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION, SAMPLE_RATE,
+                // The plain microphone source has the phone's automatic gain, and noise suppression is turned off
+                // below since it filters out blowing on the microphone, which DS games listen for
+                recorder = new AudioRecord(MediaRecorder.AudioSource.MIC, SAMPLE_RATE,
                         AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, bufferSize);
             } catch (IllegalArgumentException e) {
                 LimeLog.warning("The microphone can't record at 48 kHz: " + e);
                 return;
             }
+            AutomaticGainControl gain = null;
+            NoiseSuppressor noise = null;
             try {
+                if (device != null) {
+                    LimeLog.info("Microphone: " + (recorder.setPreferredDevice(device) ? "the back one" : "the back one was refused"));
+                }
+                int session = recorder.getAudioSessionId();
+                if (AutomaticGainControl.isAvailable()) {
+                    gain = AutomaticGainControl.create(session);
+                    LimeLog.info("Microphone gain: " + (gain != null && gain.setEnabled(true) == AutomaticGainControl.SUCCESS));
+                }
+                if (NoiseSuppressor.isAvailable()) {
+                    noise = NoiseSuppressor.create(session);
+                    LimeLog.info("Microphone noise suppression off: " + (noise != null && noise.setEnabled(false) == NoiseSuppressor.SUCCESS));
+                }
                 if (recorder.getState() != AudioRecord.STATE_INITIALIZED || !MoonBridge.startMicrophoneEncoder()) {
                     LimeLog.warning("The microphone didn't start");
                     return;
@@ -209,6 +243,12 @@ public class PhoneMedia {
                 LimeLog.warning("The microphone is in use: " + e);
             } finally {
                 MoonBridge.stopMicrophoneEncoder();
+                if (gain != null) {
+                    gain.release();
+                }
+                if (noise != null) {
+                    noise.release();
+                }
                 recorder.release();
             }
         }
