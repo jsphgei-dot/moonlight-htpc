@@ -150,6 +150,11 @@
             android:summary="@string/summary_checkbox_touchscreen_trackpad"
             android:defaultValue="false" />
         <CheckBoxPreference
+            android:key="checkbox_htpc_long_press"
+            android:title="@string/title_checkbox_htpc_long_press"
+            android:summary="@string/summary_checkbox_htpc_long_press"
+            android:defaultValue="false" />
+        <CheckBoxPreference
             android:key="checkbox_mouse_nav_buttons"
             android:title="@string/title_checkbox_mouse_nav_buttons"
             android:summary="@string/summary_checkbox_mouse_nav_buttons"

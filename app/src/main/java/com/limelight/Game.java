@@ -511,7 +511,9 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         // Initialize touch contexts
         for (int i = 0; i < touchContextMap.length; i++) {
             if (!prefConfig.touchscreenTrackpad) {
-                touchContextMap[i] = new AbsoluteTouchContext(conn, i, streamView);
+                // htpc: a finger works as the stylus unless long press to right click is on
+                touchContextMap[i] = prefConfig.htpcLongPress ? new AbsoluteTouchContext(conn, i, streamView) :
+                        new com.limelight.htpc.StylusTouchContext(conn, i, streamView);
             }
             else {
                 touchContextMap[i] = new RelativeTouchContext(conn, i,

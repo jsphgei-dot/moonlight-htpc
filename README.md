@@ -21,6 +21,9 @@ Moonlight release. For anything else, use upstream Moonlight.
   the PC to choose "Connect directly" or "Connect over LAN".
 * **Taps land where touched:** "Use touchscreen as a trackpad" is off by default, since the DS and 3DS bottom screen is
   played by touch.
+* **A finger works like the stylus:** the game's touchscreen is pressed as soon as the finger lands and until it lifts.
+  Moonlight waits 100 ms, turns a still hold into a right click, and can let go of a drag that follows a quick tap.
+  "Long press to right click" brings that back, for using a desktop by touch.
 * **The phone as a motion controller:** with no gamepad connected to the phone, "Send the phone's motion" (on by
   default) reports a PlayStation controller with only motion sensors, so the PC gets the phone's tilt. The HTPC suite
   passes it to Azahar and Cemu for 3DS and Wii U games.
