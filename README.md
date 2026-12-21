@@ -15,6 +15,10 @@ Moonlight release. For anything else, use upstream Moonlight.
 * **QR code pairing:** scanning the QR code HTPC Suite shows opens a `moonlight-htpc://pair` link, which adds the PC by
   the first address that answers and pairs with the PIN in the code, which the PC enters in Sunshine by itself. Pairing
   stops if the PC's certificate isn't the one the code names.
+* **One tap over the PC's own WiFi network:** when the PC runs its own network for the phone, selecting it pairs if
+  needed, joins that network, waits for Sunshine and opens the app list. One window names the current step, and the app
+  keeps trying on that network until the PC answers or you cancel. It never moves to the home network by itself. Hold
+  the PC to choose "Connect directly" or "Connect over LAN".
 * **Taps land where touched:** "Use touchscreen as a trackpad" is off by default, since the DS and 3DS bottom screen is
   played by touch.
 * **The phone as a motion controller:** with no gamepad connected to the phone, "Send the phone's motion" (on by

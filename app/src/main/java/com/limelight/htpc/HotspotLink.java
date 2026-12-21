@@ -21,6 +21,7 @@ import com.limelight.R;
 import com.limelight.computers.ComputerManagerService;
 import com.limelight.nvstream.http.ComputerDetails;
 import com.limelight.nvstream.http.NvHTTP;
+import com.limelight.nvstream.http.PairingManager;
 import com.limelight.utils.NetHelper;
 
 import java.io.IOException;
@@ -52,6 +53,7 @@ public class HotspotLink {
     // joins by itself and a hotspot that isn't up should not hold the tap up for long.
     private static final int TIMEOUT_MS = 8000;
     private static final int FIRST_TIME_TIMEOUT_MS = 30000;
+    static final int LONGEST_JOIN_MS = FIRST_TIME_TIMEOUT_MS + 5000;
 
     private static final Object lock = new Object();
     private static ConnectivityManager connectivity;
@@ -109,7 +111,7 @@ public class HotspotLink {
         public void onActivityDestroyed(Activity activity) {}
     };
     private static boolean watching;
-    private static boolean hidden;
+    private static volatile boolean hidden;
 
     private HotspotLink() {}
 
@@ -128,6 +130,12 @@ public class HotspotLink {
 
     // Remember the hotspot a paired PC told in its server info. Polls repeat every few seconds, so only changes are saved
     public static void learn(Context context, ComputerDetails details) {
+        // A paired PC that tells of no network has it turned off, so stop looking for it
+        if (details.hotspotSsid == null && details.pairState == PairingManager.PairState.PAIRED && has(context, details.uuid)) {
+            forget(context, details.uuid);
+            LimeLog.info("htpc: the PC has no hotspot now");
+            return;
+        }
         if (details.hotspotSsid == null || details.hotspotPassphrase == null || parseAddress(details.hotspotAddress) == null) {
             return;
         }
@@ -196,7 +204,7 @@ public class HotspotLink {
     }
 
     // Whether a VPN that apps can't bypass, such as Tailscale, is on: no socket can use the network underneath it
-    private static boolean vpnBlocks(Context context) {
+    static boolean vpnBlocks(Context context) {
         if (!NetHelper.isActiveNetworkVpn(context)) {
             return false;
         }
@@ -326,6 +334,16 @@ public class HotspotLink {
         }
     }
 
+    // Whether the user approved this PC's network before, so Android joins it without asking
+    static boolean isApproved(Context context, String uuid) {
+        SharedPreferences p = prefs(context);
+        return p.getStringSet(APPROVED, new HashSet<>()).contains(p.getString(uuid + ".ssid", null));
+    }
+
+    static boolean isHidden() {
+        return hidden;
+    }
+
     private static void rememberApproved(Context app, String ssid) {
         Set<String> approved = new HashSet<>(prefs(app).getStringSet(APPROVED, new HashSet<>()));
         if (approved.add(ssid)) {
@@ -391,47 +409,6 @@ public class HotspotLink {
             }
             LimeLog.info("htpc: left the PC's hotspot");
         }
-    }
-
-    // Before opening a PC or starting a stream: join its hotspot when it has one, ask the PC there so the app uses the
-    // hotspot address for it, then run onReady on the main thread. When the hotspot can't be joined or the PC doesn't
-    // answer on it, onReady runs anyway and things go over the home network as before.
-    public static void prepare(final Activity activity, final ComputerManagerService.ComputerManagerBinder binder,
-                               final ComputerDetails computer, final Runnable onReady) {
-        final String uuid = computer.uuid;
-        if (binder == null || !has(activity, uuid) || isActiveFor(uuid)) {
-            onReady.run();
-            return;
-        }
-
-        if (!vpnBlocks(activity)) {
-            Toast.makeText(activity, activity.getResources().getString(R.string.htpc_hotspot_connecting, computer.name),
-                    Toast.LENGTH_SHORT).show();
-        }
-        connect(activity, uuid, result -> {
-            if (result == null) {
-                if (!activity.isFinishing()) {
-                    onReady.run();
-                }
-                return;
-            }
-            new Thread(() -> {
-                // Right after joining, a reply can get lost until the request times out, so the PC is asked twice
-                if (!pollThroughHotspot(binder, uuid) && !pollThroughHotspot(binder, uuid)) {
-                    LimeLog.warning("htpc: the PC didn't answer on its hotspot");
-                    release();
-                }
-                activity.runOnUiThread(() -> {
-                    if (!activity.isFinishing()) {
-                        onReady.run();
-                    }
-                    else {
-                        // Backed out while joining, so nothing else would leave the hotspot
-                        release();
-                    }
-                });
-            }).start();
-        });
     }
 
     // Poll the PC right away so its state and active address come from the hotspot before the app list or the stream

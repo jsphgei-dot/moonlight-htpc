@@ -79,7 +79,7 @@ public class ServerHelper {
                                final ComputerManagerService.ComputerManagerBinder managerBinder) {
         // htpc: join the PC's own hotspot first when it has one, as tapping the PC does. It matters for a second game
         // from the app list, since the hotspot is left when a stream ends.
-        com.limelight.htpc.HotspotLink.prepare(parent, managerBinder, computer, new Runnable() {
+        com.limelight.htpc.DirectConnect.start(parent, managerBinder, computer, new Runnable() {
             @Override
             public void run() {
                 htpcStart(parent, app, computer, managerBinder);
