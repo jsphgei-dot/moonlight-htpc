@@ -211,8 +211,10 @@ public class PairingManager {
         
         // Send the salt and get the server cert. This doesn't have a read timeout
         // because the user must enter the PIN before the server responds
+        // htpc: a pairing from the QR code says so, and sunshine-htpc answers it with the code's PIN itself
         String getCert = http.executePairingCommand("phrase=getservercert&salt="+
-                bytesToHex(salt)+"&clientcert="+bytesToHex(pemCertBytes),
+                bytesToHex(salt)+"&clientcert="+bytesToHex(pemCertBytes)+
+                (expectedCertSha256 != null ? "&htpcqr=1" : ""),
                 false);
         if (!NvHTTP.getXmlString(getCert, "paired", true).equals("1")) {
             return PairState.FAILED;
