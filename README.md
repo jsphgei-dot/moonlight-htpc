@@ -30,6 +30,9 @@ Moonlight release. For anything else, use upstream Moonlight.
 * **The phone's microphone and cameras:** "Send the phone's microphone" and "Send the phone's cameras" (the app asks
   for both once, when it first opens, and each is off unless you allow it) let games on the PC hear and see through the
   phone, with sunshine-htpc on the PC. The microphone is on for the whole stream, and a camera only while a game uses it.
+* **Sound on the phone, by choice:** "Play sound on this phone" (off by default) plays the game's sound on the phone,
+  so it can be recorded there. While it's off, the phone drops the sound and asks the PC to keep playing it, so the TV
+  never goes quiet. While it's on, "Play audio on PC" decides whether the PC plays it too.
 * **Update check:** on start it looks for a newer release here and offers its APK. Android installs it only over an app
   signed with the same key.
 

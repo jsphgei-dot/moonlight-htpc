@@ -41,6 +41,8 @@
     <string name="pair_pairing_msg">Please enter the following PIN on the target PC:</string>
     <!-- htpc: the phone as a motion controller -->
     <string name="title_checkbox_htpc_phone_motion">Send the phone\'s motion</string>
+    <string name="title_checkbox_htpc_phone_sound">Play sound on this phone</string>
+    <string name="summary_checkbox_htpc_phone_sound">Plays the game\'s sound here too, so you can record it. The PC keeps playing it while Play audio on PC is on. Off, only the PC plays it.</string>
     <string name="summary_checkbox_htpc_phone_motion">When no gamepad is connected to the phone, sends its motion sensors to the PC as a PlayStation controller, so tilting the phone tilts 3DS and Wii U games.</string>
     <!-- htpc: the phone\'s microphone and cameras -->
     <string name="title_checkbox_htpc_phone_microphone">Send the phone\'s microphone</string>

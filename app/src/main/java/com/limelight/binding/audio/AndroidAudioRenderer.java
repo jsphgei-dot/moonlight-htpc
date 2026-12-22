@@ -17,12 +17,19 @@ public class AndroidAudioRenderer implements AudioRenderer {
 
     private final Context context;
     private final boolean enableAudioFx;
+    // htpc: false drops the stream's sound, for a phone that only shows the game's second screen
+    private final boolean audible;
 
     private AudioTrack track;
 
     public AndroidAudioRenderer(Context context, boolean enableAudioFx) {
+        this(context, enableAudioFx, true);
+    }
+
+    public AndroidAudioRenderer(Context context, boolean enableAudioFx, boolean audible) {
         this.context = context;
         this.enableAudioFx = enableAudioFx;
+        this.audible = audible;
     }
 
     private AudioTrack createAudioTrack(int channelConfig, int sampleRate, int bufferSize, boolean lowLatency) {
@@ -66,6 +73,10 @@ public class AndroidAudioRenderer implements AudioRenderer {
 
     @Override
     public int setup(MoonBridge.AudioConfiguration audioConfiguration, int sampleRate, int samplesPerFrame) {
+        if (!audible) {
+            return 0;
+        }
+
         int channelConfig;
         int bytesPerFrame;
 
@@ -187,6 +198,9 @@ public class AndroidAudioRenderer implements AudioRenderer {
 
     @Override
     public void playDecodedAudio(short[] audioData) {
+        if (track == null) {
+            return;
+        }
         // Only queue up to 40 ms of pending audio data in addition to what AudioTrack is buffering for us.
         if (MoonBridge.getPendingAudioDuration() < 40) {
             // This will block until the write is completed. That can cause a backlog
@@ -201,7 +215,7 @@ public class AndroidAudioRenderer implements AudioRenderer {
 
     @Override
     public void start() {
-        if (enableAudioFx) {
+        if (enableAudioFx && track != null) {
             // Open an audio effect control session to allow equalizers to apply audio effects
             Intent i = new Intent(AudioEffect.ACTION_OPEN_AUDIO_EFFECT_CONTROL_SESSION);
             i.putExtra(AudioEffect.EXTRA_AUDIO_SESSION, track.getAudioSessionId());
@@ -213,7 +227,7 @@ public class AndroidAudioRenderer implements AudioRenderer {
 
     @Override
     public void stop() {
-        if (enableAudioFx) {
+        if (enableAudioFx && track != null) {
             // Close our audio effect control session when we're stopping
             Intent i = new Intent(AudioEffect.ACTION_CLOSE_AUDIO_EFFECT_CONTROL_SESSION);
             i.putExtra(AudioEffect.EXTRA_AUDIO_SESSION, track.getAudioSessionId());
@@ -224,6 +238,9 @@ public class AndroidAudioRenderer implements AudioRenderer {
 
     @Override
     public void cleanup() {
+        if (track == null) {
+            return;
+        }
         // Immediately drop all pending data
         track.pause();
         track.flush();

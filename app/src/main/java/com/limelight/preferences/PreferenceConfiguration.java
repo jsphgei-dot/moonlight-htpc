@@ -73,6 +73,8 @@ public class PreferenceConfiguration {
     // htpc: the phone's microphone and cameras, for games that listen or take pictures
     static final String PHONE_MICROPHONE_PREF_STRING = "checkbox_htpc_phone_microphone";
     static final String PHONE_CAMERA_PREF_STRING = "checkbox_htpc_phone_camera";
+    // htpc: the game's sound on the phone too, so it can be recorded there
+    private static final String PHONE_SOUND_PREF_STRING = "checkbox_htpc_phone_sound";
 
     static final String DEFAULT_RESOLUTION = "1280x720";
     static final String DEFAULT_FPS = "60";
@@ -114,6 +116,7 @@ public class PreferenceConfiguration {
     private static final boolean DEFAULT_GAMEPAD_MOTION_SENSORS = true;
     private static final boolean DEFAULT_GAMEPAD_MOTION_FALLBACK = false;
     private static final boolean DEFAULT_PHONE_MOTION = true;
+    private static final boolean DEFAULT_PHONE_SOUND = false;
 
     public static final int FRAME_PACING_MIN_LATENCY = 0;
     public static final int FRAME_PACING_BALANCED = 1;
@@ -171,6 +174,7 @@ public class PreferenceConfiguration {
     public static String phoneSettingFor(String permission) {
         return android.Manifest.permission.CAMERA.equals(permission) ? PHONE_CAMERA_PREF_STRING : PHONE_MICROPHONE_PREF_STRING;
     }
+    public boolean phoneSound;
 
     public static boolean isNativeResolution(int width, int height) {
         // It's not a native resolution if it matches an existing resolution option
@@ -621,6 +625,7 @@ public class PreferenceConfiguration {
         config.phoneMotion = prefs.getBoolean(PHONE_MOTION_PREF_STRING, DEFAULT_PHONE_MOTION);
         config.phoneMicrophone = prefs.getBoolean(PHONE_MICROPHONE_PREF_STRING, false);
         config.phoneCamera = prefs.getBoolean(PHONE_CAMERA_PREF_STRING, false);
+        config.phoneSound = prefs.getBoolean(PHONE_SOUND_PREF_STRING, DEFAULT_PHONE_SOUND);
 
         return config;
     }
