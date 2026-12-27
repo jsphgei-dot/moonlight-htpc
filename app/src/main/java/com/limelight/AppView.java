@@ -62,6 +62,7 @@ public class AppView extends Activity implements AdapterFragmentCallbacks {
     private boolean suspendGridUpdates;
     private boolean inForeground;
     private boolean showHiddenApps;
+    private boolean htpcOnlyAppChecked;
     private HashSet<Integer> hiddenAppIds = new HashSet<>();
 
     private final static int START_OR_RESUME_ID = 1;
@@ -77,6 +78,9 @@ public class AppView extends Activity implements AdapterFragmentCallbacks {
     public final static String UUID_EXTRA = "UUID";
     public final static String NEW_PAIR_EXTRA = "NewPair";
     public final static String SHOW_HIDDEN_APPS_EXTRA = "ShowHiddenApps";
+    public final static String STAY_IN_LIST_EXTRA = "HtpcStayInList";
+
+    private final static String ONLY_APP_CHECKED_STATE = "HtpcOnlyAppChecked";
 
     private ComputerManagerService.ComputerManagerBinder managerBinder;
     private final ServiceConnection serviceConnection = new ServiceConnection() {
@@ -239,6 +243,9 @@ public class AppView extends Activity implements AdapterFragmentCallbacks {
                         updateUiWithServerinfo(details);
                     }
 
+                    if (details.rawAppList != null) {
+                        htpcStartOnlyApp();
+                    }
                     return;
                 }
 
@@ -253,6 +260,7 @@ public class AppView extends Activity implements AdapterFragmentCallbacks {
                         blockingLoadSpinner.dismiss();
                         blockingLoadSpinner = null;
                     }
+                    htpcStartOnlyApp();
                 } catch (XmlPullParserException | IOException e) {
                     e.printStackTrace();
                 }
@@ -263,6 +271,31 @@ public class AppView extends Activity implements AdapterFragmentCallbacks {
             poller = managerBinder.createAppListPoller(computer);
         }
         poller.start();
+    }
+
+    // htpc: with one screen to choose, starts it as if it was tapped. Only once each time the list opens, so going back
+    // from the stream shows the list, and only from a list the PC just sent
+    private void htpcStartOnlyApp() {
+        if (poller == null || !poller.hasReceivedAppList()) {
+            return;
+        }
+        runOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                if (htpcOnlyAppChecked || !inForeground || isFinishing()) {
+                    return;
+                }
+                htpcOnlyAppChecked = true;
+                if (appGridAdapter.getCount() != 1) {
+                    return;
+                }
+                NvApp app = ((AppObject) appGridAdapter.getItem(0)).app;
+                // Another running app has to be quit first, which stays the user's choice
+                if (lastRunningAppId == 0 || lastRunningAppId == app.getAppId()) {
+                    ServerHelper.doStart(AppView.this, app, computer, managerBinder);
+                }
+            }
+        });
     }
 
     private void stopComputerUpdates() {
@@ -302,6 +335,8 @@ public class AppView extends Activity implements AdapterFragmentCallbacks {
 
         showHiddenApps = getIntent().getBooleanExtra(SHOW_HIDDEN_APPS_EXTRA, false);
         uuidString = getIntent().getStringExtra(UUID_EXTRA);
+        htpcOnlyAppChecked = showHiddenApps || getIntent().getBooleanExtra(STAY_IN_LIST_EXTRA, false) ||
+                (savedInstanceState != null && savedInstanceState.getBoolean(ONLY_APP_CHECKED_STATE));
 
         SharedPreferences hiddenAppsPrefs = getSharedPreferences(HIDDEN_APPS_PREF_FILENAME, MODE_PRIVATE);
         for (String hiddenAppIdStr : hiddenAppsPrefs.getStringSet(uuidString, new HashSet<String>())) {
@@ -317,6 +352,12 @@ public class AppView extends Activity implements AdapterFragmentCallbacks {
         // Bind to the computer manager service
         bindService(new Intent(this, ComputerManagerService.class), serviceConnection,
                 Service.BIND_AUTO_CREATE);
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle outState) {
+        super.onSaveInstanceState(outState);
+        outState.putBoolean(ONLY_APP_CHECKED_STATE, htpcOnlyAppChecked);
     }
 
     private void updateHiddenApps(boolean hideImmediately) {

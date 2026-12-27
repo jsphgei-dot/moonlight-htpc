@@ -19,6 +19,8 @@ Moonlight release. For anything else, use upstream Moonlight.
   needed, joins that network, waits for Sunshine and opens the app list. One window names the current step, and the app
   keeps trying on that network until the PC answers or you cancel. It never moves to the home network by itself. Hold
   the PC to choose "Connect directly" or "Connect over LAN".
+* **One screen starts by itself:** when a PC offers only one app, selecting the PC starts it without asking. Going back
+  from the stream shows the list, and hidden apps don't count.
 * **Taps land where touched:** "Use touchscreen as a trackpad" is off by default, since the DS and 3DS bottom screen is
   played by touch.
 * **A finger works like the stylus:** the game's touchscreen is pressed as soon as the finger lands and until it lifts.
@@ -40,7 +42,8 @@ Moonlight release. For anything else, use upstream Moonlight.
 
 The `htpc release` workflow runs daily. When Moonlight has a new release, it merges it into `htpc` and publishes
 `<version>-htpc1`; a merge that conflicts opens an issue instead. Run it by hand with `release=true` to publish the
-`htpc` branch as the next build of the same version. Releases are signed with the moonlight-htpc key, whose certificate
+`htpc` branch as the next build of the same version. `htpc test build` makes a signed app to try on a phone first and
+publishes nothing. Releases are signed with the moonlight-htpc key, whose certificate
 SHA256 is `E9:63:FD:70:5A:81:C8:25:4A:C7:05:DA:AE:E2:4F:ED:E3:E3:58:E3:8C:CE:B2:2D:09:3C:C0:47:60:9F:F2:70`.
 
 <sub>this code was made using ai assistance</sub>

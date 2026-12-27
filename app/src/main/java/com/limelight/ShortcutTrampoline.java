@@ -178,6 +178,8 @@ public class ShortcutTrampoline extends Activity {
 
                                                 // If a game is running, we'll make the stream the top level activity
                                                 if (details.runningGameId != 0) {
+                                                    // htpc: going back from the stream shows the list
+                                                    i.putExtra(AppView.STAY_IN_LIST_EXTRA, true);
                                                     intentStack.add(ServerHelper.createStartIntent(ShortcutTrampoline.this,
                                                             new NvApp(null, details.runningGameId, false), details, managerBinder));
                                                 }

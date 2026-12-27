@@ -838,10 +838,15 @@ public class ComputerManagerService extends Service {
         private Thread thread;
         private final ComputerDetails computer;
         private final Object pollEvent = new Object();
-        private boolean receivedAppList = false;
+        private volatile boolean receivedAppList = false;
 
         public ApplistPoller(ComputerDetails computer) {
             this.computer = computer;
+        }
+
+        // htpc: whether the PC itself has sent its list since this screen opened, since a saved list can be out of date
+        public boolean hasReceivedAppList() {
+            return receivedAppList;
         }
 
         public void pollNow() {
